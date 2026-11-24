@@ -67,4 +67,75 @@ class FillBlankGradingTest {
     void typeCodeShouldBeFILL_BLANK() {
         assertEquals("FILL_BLANK", grading.getTypeCode());
     }
+
+    // ==================== 本轮修复的回归测试 ====================
+
+    @Test
+    void valueContainingCommaShouldBeGradedCorrectly() {
+        // 旧实现用 split(",") 拆 JSON，会把 "A,B" 拆坏导致永远判错
+        FillBlankQuestion q = new FillBlankQuestion(1, 3, "填空",
+                "{\"1\":\"A,B\",\"2\":\"C\"}");
+        assertTrue(grading.grade(q, "A,B;C"));
+        assertFalse(grading.grade(q, "A;B;C"));
+    }
+
+    @Test
+    void valueContainingColonShouldBeGradedCorrectly() {
+        FillBlankQuestion q = new FillBlankQuestion(1, 3, "填空",
+                "{\"1\":\"f(x): x>0\",\"2\":\"y\"}");
+        assertTrue(grading.grade(q, "f(x): x>0;y"));
+    }
+
+    @Test
+    void alternativeAnswersSeparatedBySlashShouldAllPass() {
+        // 示例题库中存在 "rains / should rain / were to rain" 这类等价答案
+        FillBlankQuestion q = new FillBlankQuestion(1, 3, "填空",
+                "{\"1\":\"rains / should rain\",\"2\":\"would be put / will be put\"}");
+        assertTrue(grading.grade(q, "rains;would be put"));
+        assertTrue(grading.grade(q, "should rain;will be put"));
+        assertFalse(grading.grade(q, "rain;would be put"));
+    }
+
+    @Test
+    void singleBlankAlternativeAnswerShouldPass() {
+        FillBlankQuestion q = new FillBlankQuestion(1, 2, "填空", "start / should start");
+        assertTrue(grading.grade(q, "should start"));
+        assertTrue(grading.grade(q, "START"));
+        assertFalse(grading.grade(q, "started"));
+    }
+
+    @Test
+    void extraUserBlanksShouldNotBreakGrading() {
+        FillBlankQuestion q = new FillBlankQuestion(1, 3, "填空",
+                "{\"1\":\"a\",\"2\":\"b\"}");
+        assertTrue(grading.grade(q, "a;b;"));
+    }
+
+    @Test
+    void emptyUserAnswerShouldReturnFalse() {
+        FillBlankQuestion q = new FillBlankQuestion(1, 2, "填空", "Object");
+        assertFalse(grading.grade(q, ""));
+        assertFalse(grading.grade(q, "   "));
+    }
+
+    @Test
+    void answerDisplayShouldListEveryBlankInOrder() {
+        FillBlankQuestion q = new FillBlankQuestion(1, 3, "填空",
+                "{\"2\":\"第二空\",\"1\":\"第一空\",\"10\":\"第十空\"}");
+        String display = grading.getCorrectAnswerDisplay(q);
+        assertTrue(display.contains("第1空: 第一空"), display);
+        assertTrue(display.contains("第2空: 第二空"), display);
+        assertTrue(display.contains("第10空: 第十空"), display);
+        // 顺序应为 1 → 2 → 10（数字序而非字典序）
+        assertTrue(display.indexOf("第1空") < display.indexOf("第2空"));
+        assertTrue(display.indexOf("第2空") < display.indexOf("第10空"));
+    }
+
+    @Test
+    void malformedJsonAnswerShouldFallBackToPlainCompare() {
+        FillBlankQuestion q = new FillBlankQuestion(1, 2, "填空", "{\"1\":\"未闭合");
+        // 解析失败时按整串文本比较，不抛异常
+        assertFalse(grading.grade(q, "未闭合"));
+        assertTrue(grading.grade(q, "{\"1\":\"未闭合"));
+    }
 }

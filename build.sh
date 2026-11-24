@@ -47,6 +47,12 @@ check_java() {
 # ---------- 编译源码 ----------
 compile() {
     info "编译源码..."
+    # 清理陈旧的 class，避免旧产物（如 IDEA 曾输出到 out/ 根目录或 out/test）
+    # 在 classpath 中遮蔽新编译的类，导致 NoSuchMethodError 之类的诡异错误
+    rm -rf "$OUT_CLASSES" "$OUT_TEST"
+    rm -rf "$OUT_DIR"/util "$OUT_DIR"/dao "$OUT_DIR"/model "$OUT_DIR"/service \
+           "$OUT_DIR"/strategy "$OUT_DIR"/thread "$OUT_DIR"/exception "$OUT_DIR"/factory \
+           "$OUT_DIR"/Main.class
     mkdir -p "$OUT_CLASSES"
     
     # 复制资源文件
@@ -54,7 +60,7 @@ compile() {
         cp -r "$SRC_DIR/resources" "$OUT_CLASSES/"
     fi
     
-    javac -d "$OUT_CLASSES" \
+    javac -encoding UTF-8 -d "$OUT_CLASSES" \
         -cp "$LIB_DIR/*" \
         --release "$JAVA_VERSION" \
         $(find "$SRC_DIR" -name '*.java')
@@ -78,7 +84,20 @@ test() {
     
     info "编译测试..."
     mkdir -p "$OUT_TEST"
-    javac -d "$OUT_TEST" \
+
+    # JUnit 的 --class-path 由 JUnit 自己解析，不会像 JVM 启动器那样展开 lib/* 通配符，
+    # 因此这里显式把每个 jar 拼进 classpath（排除 junit 自身，避免重复加载）
+    local lib_cp=""
+    local jar
+    for jar in "$LIB_DIR"/*.jar; do
+        [ -e "$jar" ] || continue
+        case "$(basename "$jar")" in
+            junit-platform-console-standalone*) continue ;;
+        esac
+        lib_cp="$lib_cp:$jar"
+    done
+
+    javac -encoding UTF-8 -d "$OUT_TEST" \
         -cp "$OUT_CLASSES:$LIB_DIR/*" \
         --release "$JAVA_VERSION" \
         $(find "$TEST_DIR" -name '*.java')
@@ -86,7 +105,7 @@ test() {
     info "运行单元测试..."
     java -jar "$junit_jar" \
         execute \
-        --class-path "$OUT_TEST:$OUT_CLASSES:$LIB_DIR/*" \
+        --class-path "$OUT_TEST:$OUT_CLASSES$lib_cp" \
         --scan-class-path "$OUT_TEST" \
         --details summary
 }
