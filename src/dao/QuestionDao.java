@@ -5,8 +5,10 @@ import model.Question;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 题目数据访问对象
@@ -38,11 +40,36 @@ public class QuestionDao extends BaseDao<Question> {
     }
 
     /**
+     * 批量按 ID 查询题目（消除错题本、错题重做等场景的 N+1 查询）
+     *
+     * @param questionIds 题目 ID 集合
+     * @return ID → 题目 的映射；入参为空时返回空 Map
+     */
+    public Map<Integer, Question> findByIds(Collection<Integer> questionIds) {
+        if (questionIds == null || questionIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Integer> ids = List.copyOf(questionIds);
+        String sql = "SELECT * FROM questions WHERE question_id IN (" + placeholders(ids.size()) + ")";
+        List<Question> questions = queryList(sql, ROW_MAPPER, toArray(ids));
+        return questions.stream().collect(java.util.stream.Collectors.toMap(
+                Question::getQuestionId, q -> q, (a, b) -> a));
+    }
+
+    /**
      * 按题型查询
      */
     public List<Question> findByType(int subjectId, String questionType) {
         String sql = "SELECT * FROM questions WHERE subject_id = ? AND question_type = ? ORDER BY difficulty";
         return queryList(sql, ROW_MAPPER, subjectId, questionType);
+    }
+
+    /**
+     * 按题型随机查询（避免旧实现「取前 N 条」永远只练最简单题目）
+     */
+    public List<Question> findRandomByType(int subjectId, String questionType, int limit) {
+        String sql = "SELECT * FROM questions WHERE subject_id = ? AND question_type = ? ORDER BY RANDOM() LIMIT ?";
+        return queryList(sql, ROW_MAPPER, subjectId, questionType, limit);
     }
 
     /**
@@ -71,10 +98,13 @@ public class QuestionDao extends BaseDao<Question> {
 
     /**
      * 搜索题目（按内容关键词）
+     *
+     * <p>关键词经过 {@link #escapeLike(String)} 转义，用户输入的 {@code %}、{@code _}
+     * 只作为普通字符匹配，不会被当作通配符（LIKE 通配符注入）。
      */
     public List<Question> search(int subjectId, String keyword) {
-        String sql = "SELECT * FROM questions WHERE subject_id = ? AND content LIKE ? ORDER BY question_type";
-        return queryList(sql, ROW_MAPPER, subjectId, "%" + keyword + "%");
+        String sql = "SELECT * FROM questions WHERE subject_id = ? AND content LIKE ? ESCAPE '\\' ORDER BY question_type";
+        return queryList(sql, ROW_MAPPER, subjectId, "%" + escapeLike(keyword) + "%");
     }
 
     /**
@@ -83,6 +113,24 @@ public class QuestionDao extends BaseDao<Question> {
     public int countBySubject(int subjectId) {
         String sql = "SELECT COUNT(*) FROM questions WHERE subject_id = ?";
         return queryCount(sql, subjectId);
+    }
+
+    /**
+     * 一次性统计多个科目的题目数量（替代「循环里逐个 COUNT」的 N+1 写法）
+     *
+     * @return 科目 ID → 题目数；没有题目的科目不会出现在结果中
+     */
+    public Map<Integer, Integer> countBySubjects(Collection<Integer> subjectIds) {
+        if (subjectIds == null || subjectIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Integer> ids = List.copyOf(subjectIds);
+        String sql = "SELECT subject_id, COUNT(*) AS cnt FROM questions WHERE subject_id IN ("
+                + placeholders(ids.size()) + ") GROUP BY subject_id";
+        return queryGrouped(sql,
+                rs -> rs.getInt("subject_id"),
+                rs -> rs.getInt("cnt"),
+                toArray(ids));
     }
 
     /**

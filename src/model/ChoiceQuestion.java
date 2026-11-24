@@ -12,7 +12,7 @@ public class ChoiceQuestion extends Question {
     private String optionD;
 
     public ChoiceQuestion() {
-        this.questionType = Type.CHOICE;
+        setQuestionType(Type.CHOICE);
     }
 
     public ChoiceQuestion(int subjectId, int difficulty, String content,

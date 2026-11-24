@@ -1,6 +1,8 @@
 package dao;
 
+import exception.DuplicateException;
 import model.User;
+import util.TimestampUtil;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -45,17 +47,28 @@ public class UserDao extends BaseDao<User> {
     }
 
     /**
-     * 插入新用户，返回自增 ID
+     * 插入新用户，返回自增 ID。
+     *
+     * <p>用户名唯一性最终由数据库 UNIQUE 约束保证：即使业务层的
+     * {@link #existsByUsername(String)} 预检查与插入之间存在并发窗口（TOCTOU），
+     * 约束冲突也会被转换为 {@link DuplicateException}，不会产生重复账号。
      */
     public int insert(User user) {
         String sql = "INSERT INTO users (username, password, nickname, target_school, target_major, exam_date) VALUES (?, ?, ?, ?, ?, ?)";
-        return insertAndReturnKey(sql,
-                user.getUsername(),
-                user.getPassword(),
-                user.getNickname(),
-                user.getTargetSchool(),
-                user.getTargetMajor(),
-                user.getExamDate());
+        try {
+            return insertAndReturnKey(sql,
+                    user.getUsername(),
+                    user.getPassword(),
+                    user.getNickname(),
+                    user.getTargetSchool(),
+                    user.getTargetMajor(),
+                    user.getExamDate());
+        } catch (RuntimeException e) {
+            if (isUniqueConstraintViolation(e)) {
+                throw new DuplicateException("用户", "用户名", user.getUsername());
+            }
+            throw e;
+        }
     }
 
     /**
@@ -72,7 +85,7 @@ public class UserDao extends BaseDao<User> {
     }
 
     /**
-     * 更新密码
+     * 更新密码（登录成功后透明升级哈希算法时也走这里）
      */
     public int updatePassword(int userId, String hashedPassword) {
         String sql = "UPDATE users SET password = ?, updated_at = datetime('now', 'localtime') WHERE user_id = ?";
@@ -87,6 +100,20 @@ public class UserDao extends BaseDao<User> {
         return queryList(sql, ROW_MAPPER);
     }
 
+    /** 判断异常链中是否包含 SQLite 唯一约束冲突（SQLITE_CONSTRAINT, errorCode=19） */
+    private boolean isUniqueConstraintViolation(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof SQLException sqlEx) {
+                if (sqlEx.getErrorCode() == 19) {
+                    return true;
+                }
+                String msg = sqlEx.getMessage();
+                return msg != null && msg.contains("UNIQUE constraint failed");
+            }
+        }
+        return false;
+    }
+
     private User mapRow(ResultSet rs) throws SQLException {
         User user = new User();
         user.setUserId(rs.getInt("user_id"));
@@ -97,13 +124,13 @@ public class UserDao extends BaseDao<User> {
         user.setTargetMajor(rs.getString("target_major"));
         user.setExamDate(rs.getString("exam_date"));
 
-        String createdAt = rs.getString("created_at");
+        LocalDateTime createdAt = TimestampUtil.parseDateTime(rs.getString("created_at"));
         if (createdAt != null) {
-            user.setCreatedAt(LocalDateTime.parse(createdAt.replace(" ", "T")));
+            user.setCreatedAt(createdAt);
         }
-        String updatedAt = rs.getString("updated_at");
+        LocalDateTime updatedAt = TimestampUtil.parseDateTime(rs.getString("updated_at"));
         if (updatedAt != null) {
-            user.setUpdatedAt(LocalDateTime.parse(updatedAt.replace(" ", "T")));
+            user.setUpdatedAt(updatedAt);
         }
         return user;
     }

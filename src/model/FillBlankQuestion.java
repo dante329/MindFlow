@@ -1,5 +1,7 @@
 package model;
 
+import util.JsonUtil;
+
 /**
  * 填空题实体类
  * 继承 Question，答案可能包含多个空，用 JSON 格式存储
@@ -8,7 +10,7 @@ package model;
 public class FillBlankQuestion extends Question {
 
     public FillBlankQuestion() {
-        this.questionType = Type.FILL_BLANK;
+        setQuestionType(Type.FILL_BLANK);
     }
 
     public FillBlankQuestion(int subjectId, int difficulty, String content, String answer) {
@@ -21,26 +23,19 @@ public class FillBlankQuestion extends Question {
     }
 
     /**
-     * 获取空白数量（简单解析 JSON 中的键数量）
+     * 获取空白数量。
+     *
+     * <p>改用 {@link JsonUtil}（纯 JDK 手写解析器）统计键数量，替代旧实现
+     * 「扫描引号后是否紧跟数字」的粗略计数：旧写法遇到值为纯数字的答案
+     * （如 {@code {"1":"2024"}}）会把值误判为键，导致空数虚增。
+     * 非 JSON 的单空答案返回 1。
      */
     public int getBlankCount() {
-        if (answer == null || answer.isEmpty()) {
+        String answer = getAnswer();
+        if (answer == null || answer.isBlank()) {
             return 0;
         }
-        // 简单计数：统计 "数字": 的模式
-        int count = 0;
-        for (int i = 0; i < answer.length(); i++) {
-            if (answer.charAt(i) == '"') {
-                int j = i + 1;
-                while (j < answer.length() && Character.isDigit(answer.charAt(j))) {
-                    j++;
-                }
-                if (j > i + 1 && j < answer.length() && answer.charAt(j) == '"') {
-                    count++;
-                }
-                i = j;
-            }
-        }
-        return Math.max(count, 1);
+        int keys = JsonUtil.countKeys(answer);
+        return keys > 0 ? keys : 1;
     }
 }

@@ -138,3 +138,11 @@ CREATE INDEX IF NOT EXISTS idx_wrong_questions_user ON wrong_questions(user_id);
 CREATE INDEX IF NOT EXISTS idx_daily_plans_user_date ON daily_plans(user_id, plan_date);
 CREATE INDEX IF NOT EXISTS idx_study_sessions_user ON study_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_review_reminders_user_date ON review_reminders(user_id, review_date);
+
+-- v2 新增索引（与 DbUtil.MIGRATIONS 中 v1→v2 的脚本保持一致，老库通过迁移补齐）
+-- 今日答题统计高频查询的复合索引
+CREATE INDEX IF NOT EXISTS idx_answer_records_user_time ON answer_records(user_id, answered_at);
+-- 部分唯一索引：同一用户同一题目最多只保留一条「待复习」提醒，
+-- 从数据库层面杜绝艾宾浩斯提醒重复插入导致 review_reminders 表膨胀
+CREATE UNIQUE INDEX IF NOT EXISTS uk_review_pending ON review_reminders(user_id, question_id) WHERE is_reviewed = 0;
+

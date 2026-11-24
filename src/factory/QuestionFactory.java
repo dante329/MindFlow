@@ -1,6 +1,7 @@
 package factory;
 
 import model.*;
+import util.TimestampUtil;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -74,7 +75,10 @@ public class QuestionFactory {
 
         String createdAt = rs.getString("created_at");
         if (createdAt != null) {
-            question.setCreatedAt(LocalDateTime.parse(createdAt.replace(" ", "T")));
+            LocalDateTime parsed = TimestampUtil.parseDateTime(createdAt);
+            if (parsed != null) {
+                question.setCreatedAt(parsed);
+            }
         }
 
         return question;

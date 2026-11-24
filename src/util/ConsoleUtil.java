@@ -1,6 +1,7 @@
 package util;
 
 import exception.BusinessException;
+import exception.EndOfInputException;
 
 import java.util.List;
 import java.util.Scanner;
@@ -12,6 +13,31 @@ import java.util.Scanner;
 public class ConsoleUtil {
 
     private static final Scanner SCANNER = new Scanner(System.in);
+
+    /**
+     * 控制台输出锁。
+     * 后台复习提醒线程与主线程都会向 System.out 写内容，
+     * 需要输出完整段落时在此锁内一次性打印，避免逐行交错。
+     */
+    public static final Object OUTPUT_LOCK = new Object();
+
+    /**
+     * 标准输入是否已耗尽（EOF）。
+     * 管道输入 / Ctrl+D / 自动化脚本喂完指令后置位，主循环据此优雅退出，
+     * 避免「读不到输入 → 空串 → 重新提示」的无限空转（会刷满 CPU 与终端）。
+     */
+    private static final java.util.concurrent.atomic.AtomicBoolean INPUT_EXHAUSTED =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /** 输入流是否已结束 */
+    public static boolean isInputExhausted() {
+        return INPUT_EXHAUSTED.get();
+    }
+
+    /** 测试或重启会话时重置 EOF 标记 */
+    public static void resetInputState() {
+        INPUT_EXHAUSTED.set(false);
+    }
 
     // ANSI 颜色代码（部分终端支持）
     public static final String RESET = "\033[0m";
@@ -80,14 +106,16 @@ public class ConsoleUtil {
     // ==================== 输入方法 ====================
 
     /**
-     * 读取一行字符串输入
+     * 读取一行字符串输入。
+     * 输入流耗尽（EOF）时返回空串并置位 {@link #isInputExhausted()}，
+     * 由主循环判断后优雅退出，避免死循环刷屏。
      */
     public static String readLine(String prompt) {
         System.out.print(prompt + ": ");
         try {
             return SCANNER.nextLine().trim();
-        } catch (java.util.NoSuchElementException e) {
-            // 输入流已关闭（如管道输入耗尽），返回空字符串
+        } catch (java.util.NoSuchElementException | IllegalStateException e) {
+            INPUT_EXHAUSTED.set(true);
             return "";
         }
     }
@@ -97,12 +125,16 @@ public class ConsoleUtil {
      */
     public static int readInt(String prompt) {
         while (true) {
+            if (INPUT_EXHAUSTED.get()) {
+                throw new EndOfInputException();
+            }
             System.out.print(prompt + ": ");
             String input;
             try {
                 input = SCANNER.nextLine().trim();
-            } catch (java.util.NoSuchElementException e) {
-                throw new BusinessException("输入流已关闭");
+            } catch (java.util.NoSuchElementException | IllegalStateException e) {
+                INPUT_EXHAUSTED.set(true);
+                throw new EndOfInputException();
             }
             if (input.isEmpty()) {
                 throw new BusinessException("输入为空");
@@ -129,10 +161,37 @@ public class ConsoleUtil {
     }
 
     /**
-     * 读取密码（不回显在普通控制台中无法实现，这里正常读取）
+     * 读取密码。
+     *
+     * <p>优先使用 {@link System#console()} 的 {@code readPassword()} 实现<b>无回显输入</b>，
+     * 避免密码明文出现在终端上（旧实现直接复用 readLine，密码会被完整回显，
+     * 旁人可见、也会被终端滚动缓冲/录屏留存）。
+     *
+     * <p>在 IDE 内嵌控制台或管道输入等场景 {@code System.console()} 为 null，
+     * 此时降级为普通行读取，保证程序在开发/测试环境下依然可用。
      */
     public static String readPassword(String prompt) {
-        return readLine(prompt);
+        java.io.Console console = System.console();
+        if (console != null) {
+            char[] chars = console.readPassword("%s: ", prompt);
+            if (chars == null) {
+                return "";
+            }
+            String value = new String(chars).trim();
+            java.util.Arrays.fill(chars, '\0'); // 尽快清零，减少明文在内存中的存活时间
+            return value;
+        }
+        // 降级路径：无 Console（IDE / 管道）
+        if (INPUT_EXHAUSTED.get()) {
+            throw new EndOfInputException();
+        }
+        System.out.print(prompt + "（当前环境不支持隐藏输入）: ");
+        try {
+            return SCANNER.nextLine().trim();
+        } catch (java.util.NoSuchElementException | IllegalStateException e) {
+            INPUT_EXHAUSTED.set(true);
+            return "";
+        }
     }
 
     /**
@@ -273,11 +332,14 @@ public class ConsoleUtil {
      * 暂停等待用户按键
      */
     public static void pause() {
+        if (INPUT_EXHAUSTED.get()) {
+            return;
+        }
         System.out.print("\n按回车键继续...");
         try {
             SCANNER.nextLine();
-        } catch (java.util.NoSuchElementException e) {
-            // 输入流耗尽，直接返回
+        } catch (java.util.NoSuchElementException | IllegalStateException e) {
+            INPUT_EXHAUSTED.set(true);
         }
     }
 }

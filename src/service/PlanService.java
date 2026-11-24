@@ -2,6 +2,7 @@ package service;
 
 import dao.AnswerRecordDao;
 import dao.DailyPlanDao;
+import exception.BusinessException;
 import model.DailyPlan;
 import util.ConsoleUtil;
 
@@ -26,9 +27,12 @@ public class PlanService {
      */
     public void createTodayPlan(Integer subjectId, int targetCount, String note) {
         int userId = UserService.getInstance().getCurrentUser().getUserId();
+        if (targetCount <= 0 || targetCount > 1000) {
+            throw new BusinessException("目标题数需在 1-1000 之间");
+        }
         DailyPlan plan = new DailyPlan(userId, LocalDate.now(), targetCount);
         plan.setSubjectId(subjectId);
-        plan.setNote(note);
+        plan.setNote(note != null && note.length() > 200 ? note.substring(0, 200) : note);
         planDao.insert(plan);
         ConsoleUtil.printSuccess("今日计划已创建: 目标 " + targetCount + " 题");
     }
@@ -39,8 +43,9 @@ public class PlanService {
     public void showTodayPlan() {
         int userId = UserService.getInstance().getCurrentUser().getUserId();
         List<DailyPlan> plans = planDao.findToday(userId);
-        int todayDone = answerRecordDao.countToday(userId);
-        int todayCorrect = answerRecordDao.countCorrectToday(userId);
+        int[] todayStats = answerRecordDao.todayStats(userId); // 1 次查询取回答题数/正确数
+        int todayDone = todayStats[0];
+        int todayCorrect = todayStats[1];
 
         ConsoleUtil.printHeader("今日计划 " + LocalDate.now());
 
@@ -73,9 +78,9 @@ public class PlanService {
             System.out.printf("  今日正确率: %.1f%%\n", todayCorrect * 100.0 / todayDone);
         }
 
-        // 连续打卡天数
-        int streak = planDao.countStreak(userId);
-        System.out.printf("  近30天完成天数: %d 天%n", streak);
+        // 连续打卡天数（真正的连续） + 近30天完成天数
+        System.out.printf("  连续打卡: %d 天 | 近30天完成: %d 天%n",
+                planDao.countStreak(userId), planDao.countCompletedDays(userId, 30));
     }
 
     /**

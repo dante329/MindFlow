@@ -1,11 +1,15 @@
 package dao;
 
 import model.Subject;
+import util.TimestampUtil;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 科目数据访问对象
@@ -77,6 +81,25 @@ public class SubjectDao extends BaseDao<Subject> {
         return queryCount(sql, userId) > 0;
     }
 
+    /**
+     * 批量按 ID 查询科目（消除「循环里逐个 findById」的 N+1 查询）
+     *
+     * @return 科目 ID → Subject
+     */
+    public Map<Integer, Subject> findByIds(Collection<Integer> subjectIds) {
+        if (subjectIds == null || subjectIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Integer> ids = List.copyOf(subjectIds);
+        String sql = "SELECT * FROM subjects WHERE subject_id IN (" + placeholders(ids.size()) + ")";
+        List<Subject> subjects = queryList(sql, ROW_MAPPER, toArray(ids));
+        Map<Integer, Subject> result = new java.util.HashMap<>(subjects.size() * 2);
+        for (Subject s : subjects) {
+            result.put(s.getSubjectId(), s);
+        }
+        return result;
+    }
+
     private Subject mapRow(ResultSet rs) throws SQLException {
         Subject subject = new Subject();
         subject.setSubjectId(rs.getInt("subject_id"));
@@ -86,9 +109,9 @@ public class SubjectDao extends BaseDao<Subject> {
         subject.setTotalScore(rs.getDouble("total_score"));
         subject.setPreset(rs.getInt("is_preset") == 1);
 
-        String createdAt = rs.getString("created_at");
+        LocalDateTime createdAt = TimestampUtil.parseDateTime(rs.getString("created_at"));
         if (createdAt != null) {
-            subject.setCreatedAt(LocalDateTime.parse(createdAt.replace(" ", "T")));
+            subject.setCreatedAt(createdAt);
         }
         return subject;
     }

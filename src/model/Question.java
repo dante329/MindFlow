@@ -4,8 +4,13 @@ import java.time.LocalDateTime;
 
 /**
  * 题目抽象基类
- * 使用模板方法模式定义题目的通用行为
- * 子类：ChoiceQuestion, TrueFalseQuestion, FillBlankQuestion
+ *
+ * <p>使用模板方法模式定义题目的通用行为，子类：
+ * ChoiceQuestion、TrueFalseQuestion、FillBlankQuestion。
+ *
+ * <p>字段全部为 {@code private} 并通过 getter/setter 访问（旧实现为 {@code protected}，
+ * 子类可直接改字段，破坏封装且难以在赋值处加校验）。
+ * 子类需要读取时使用 {@link #getAnswer()}、{@link #getContent()} 等方法。
  */
 public abstract class Question {
 
@@ -26,35 +31,42 @@ public abstract class Question {
         }
     }
 
-    protected int questionId;
-    protected int subjectId;
-    protected Integer kpId;
-    protected Type questionType;
-    protected int difficulty; // 1-5
-    protected String content;
-    protected String answer;
-    protected String explanation;
-    protected LocalDateTime createdAt;
+    /** 难度下限 */
+    public static final int MIN_DIFFICULTY = 1;
+    /** 难度上限 */
+    public static final int MAX_DIFFICULTY = 5;
 
-    public Question() {
+    private int questionId;
+    private int subjectId;
+    private Integer kpId;
+    private Type questionType;
+    private int difficulty = 3;
+    private String content;
+    private String answer;
+    private String explanation;
+    private LocalDateTime createdAt;
+
+    protected Question() {
     }
 
-    public Question(int subjectId, Type questionType, int difficulty, String content, String answer) {
+    protected Question(int subjectId, Type questionType, int difficulty, String content, String answer) {
         this.subjectId = subjectId;
         this.questionType = questionType;
-        this.difficulty = difficulty;
+        setDifficulty(difficulty);
         this.content = content;
         this.answer = answer;
     }
 
     /**
-     * 格式化显示题目（模板方法，子类可重写）
+     * 格式化显示题目（模板方法，子类可重写并调用 super 复用骨架）
      */
     public String formatDisplay() {
+        int level = getDifficulty();
         StringBuilder sb = new StringBuilder();
-        sb.append("[").append(questionType.getDisplayName()).append("] ");
-        sb.append("(难度:").append("★".repeat(difficulty)).append("☆".repeat(5 - difficulty)).append(") ");
-        sb.append("\n").append(content);
+        sb.append("[").append(getQuestionType().getDisplayName()).append("] ");
+        sb.append("(难度:").append("★".repeat(level))
+                .append("☆".repeat(MAX_DIFFICULTY - level)).append(") ");
+        sb.append("\n").append(getContent());
         return sb.toString();
     }
 
@@ -62,7 +74,7 @@ public abstract class Question {
      * 获取题型标识字符串（用于数据库存储）
      */
     public String getTypeCode() {
-        return questionType.name();
+        return getQuestionType().name();
     }
 
     // ==================== Getters & Setters ====================
@@ -103,8 +115,11 @@ public abstract class Question {
         return difficulty;
     }
 
+    /**
+     * 设置难度，自动收敛到 [1,5]（数据库有 CHECK 约束，越界会导致插入失败）
+     */
     public void setDifficulty(int difficulty) {
-        this.difficulty = difficulty;
+        this.difficulty = Math.max(MIN_DIFFICULTY, Math.min(MAX_DIFFICULTY, difficulty));
     }
 
     public String getContent() {

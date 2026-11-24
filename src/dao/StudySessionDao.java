@@ -1,6 +1,7 @@
 package dao;
 
 import model.StudySession;
+import util.TimestampUtil;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -28,7 +29,7 @@ public class StudySessionDao extends BaseDao<StudySession> {
         return insertAndReturnKey(sql,
                 session.getUserId(),
                 session.getSubjectId(),
-                session.getStartTime().toString().replace("T", " "));
+                TimestampUtil.format(session.getStartTime()));
     }
 
     /**
@@ -41,22 +42,17 @@ public class StudySessionDao extends BaseDao<StudySession> {
 
     /**
      * 查询用户今天的学习总时长（毫秒）
+     *
+     * <p>改用 BaseDao 的聚合查询模板，不再手工管理 Connection
+     * （旧实现绕过 BaseDao 直接建连接，风格不一致且存在资源泄漏风险）。
      */
     public long sumTodayDuration(int userId) {
         String sql = "SELECT COALESCE(SUM(duration_ms), 0) FROM study_sessions WHERE user_id = ? AND date(start_time) = date('now', 'localtime')";
-        try (var conn = util.DbUtil.getInstance().getConnection();
-             var ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, userId);
-            var rs = ps.executeQuery();
-            if (rs.next()) return rs.getLong(1);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-        return 0;
+        return queryLong(sql, userId);
     }
 
     /**
-     * 查询最近 N 天的每日学习时长
+     * 查询最近 N 天的学习会话
      */
     public List<StudySession> findRecent(int userId, int days) {
         String sql = "SELECT * FROM study_sessions WHERE user_id = ? AND start_time >= datetime('now', 'localtime', '-' || ? || ' days') ORDER BY start_time DESC";
@@ -72,13 +68,13 @@ public class StudySessionDao extends BaseDao<StudySession> {
         session.setDurationMs(rs.getLong("duration_ms"));
         session.setQuestionsDone(rs.getInt("questions_done"));
 
-        String startTime = rs.getString("start_time");
+        LocalDateTime startTime = TimestampUtil.parseDateTime(rs.getString("start_time"));
         if (startTime != null) {
-            session.setStartTime(LocalDateTime.parse(startTime.replace(" ", "T")));
+            session.setStartTime(startTime);
         }
-        String endTime = rs.getString("end_time");
+        LocalDateTime endTime = TimestampUtil.parseDateTime(rs.getString("end_time"));
         if (endTime != null) {
-            session.setEndTime(LocalDateTime.parse(endTime.replace(" ", "T")));
+            session.setEndTime(endTime);
         }
         return session;
     }

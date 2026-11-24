@@ -1,23 +1,26 @@
 import exception.BusinessException;
+import exception.DataAccessException;
+import exception.EndOfInputException;
 import model.Subject;
 import model.User;
 import service.*;
 import thread.ReviewReminderThread;
 import util.ConsoleUtil;
 import util.DbUtil;
+import util.LogUtil;
 
 /**
  * MindFlow 考研备考复习系统 - 主入口
  *
  * 功能模块:
- * 1. 用户注册/登录
- * 2. 科目管理（含预设考研四科）
+ * 1. 用户注册/登录（PBKDF2 密码哈希 + 登录失败限流）
+ * 2. 科目管理（含预设考研四科，按 user_id 做归属校验）
  * 3. 题库管理（选择题/判断题/填空题）
- * 4. 答题练习（随机/按题型/错题重做）
- * 5. 错题本管理
- * 6. 每日计划与打卡
- * 7. 学习统计与导出
- * 8. 艾宾浩斯复习提醒（多线程）
+ * 4. 答题练习（随机/按题型/错题重做，单题落库事务化）
+ * 5. 错题本管理（批量查询，消除 N+1）
+ * 6. 每日计划与打卡（真正的连续打卡天数）
+ * 7. 学习统计与导出（CSV 公式注入防护）
+ * 8. 艾宾浩斯复习提醒（多线程 + 阶段推进闭环）
  *
  * 设计模式:
  * - 单例模式: DbUtil, 各 Service, 各 Dao
@@ -25,25 +28,30 @@ import util.DbUtil;
  * - 策略模式: GradingStrategy + GradingStrategyFactory
  * - 模板方法: Question.formatDisplay()
  *
+ * 技术约束: 纯 Java SE 21 + 原生 JDBC（SQLite），不使用任何应用框架。
+ *
  * @author G01 - 何冠宇
- * @version 1.0
+ * @version 2.0
  */
 public class Main {
 
     private static ReviewReminderThread reminderThread;
 
     public static void main(String[] args) {
+        // 进程退出时释放数据库连接（Ctrl+C / 异常退出同样生效）
+        Runtime.getRuntime().addShutdownHook(new Thread(Main::shutdownQuietly, "MindFlow-Shutdown"));
+
         try {
-            // 初始化数据库
+            // 初始化数据库（建表 + 增量迁移）
             DbUtil.getInstance().initDatabase();
 
             ConsoleUtil.printHeader("MindFlow 考研备考复习系统");
             System.out.println("  欢迎使用 MindFlow！祝你考研顺利 🎓");
             System.out.println();
 
-            // 主循环
+            // 主循环（输入流耗尽时优雅退出，避免空转刷屏）
             boolean running = true;
-            while (running) {
+            while (running && !ConsoleUtil.isInputExhausted()) {
                 if (!UserService.getInstance().isLoggedIn()) {
                     running = showAuthMenu();
                 } else {
@@ -51,14 +59,20 @@ public class Main {
                 }
             }
 
-            // 清理资源
             cleanup();
             ConsoleUtil.printInfo("感谢使用 MindFlow，再见！👋");
 
-        } catch (Exception e) {
-            System.err.println("\n[致命错误] " + e.getMessage());
-            e.printStackTrace();
+        } catch (DataAccessException e) {
+            // 基础设施错误：对用户模糊提示，细节只写日志，避免泄露表结构/SQL
+            LogUtil.error("数据库访问异常", e);
+            System.err.println("\n[致命错误] 数据访问失败：" + e.getMessage());
             cleanup();
+        } catch (Exception e) {
+            LogUtil.error("未预期异常", e);
+            System.err.println("\n[致命错误] " + e.getMessage());
+            cleanup();
+        } finally {
+            shutdownQuietly();
         }
     }
 
@@ -67,18 +81,28 @@ public class Main {
      */
     private static boolean showAuthMenu() {
         String[] options = {"注册新账号", "登录", "退出程序"};
-        int choice = ConsoleUtil.selectFromMenu(options);
 
         try {
+            // 菜单读取必须在 try 内：直接回车产生的「输入为空」属于可恢复输入错误，
+            // 不应逃逸到顶层致命处理把整个会话杀掉
+            int choice = ConsoleUtil.selectFromMenu(options);
             switch (choice) {
                 case 1 -> handleRegister();
                 case 2 -> handleLogin();
                 case 3 -> {
                     return false;
                 }
+                default -> ConsoleUtil.printWarning("无效选择");
             }
+        } catch (EndOfInputException e) {
+            ConsoleUtil.printInfo("输入已结束，退出程序");
+            return false;
         } catch (BusinessException e) {
+            // 含账号锁定、用户名重复、密码强度不足等业务错误
             ConsoleUtil.printError(e.getMessage());
+        } catch (DataAccessException e) {
+            LogUtil.error("认证阶段数据访问异常", e);
+            ConsoleUtil.printError("数据访问失败，请稍后重试");
         }
 
         return true;
@@ -91,7 +115,8 @@ public class Main {
         User user = UserService.getInstance().getCurrentUser();
         System.out.println();
         ConsoleUtil.printInfo("当前用户: " + user.getNickname() + " | 今日已答: " +
-                dao.AnswerRecordDao.getInstance().countToday(user.getUserId()) + " 题");
+                dao.AnswerRecordDao.getInstance().countToday(user.getUserId()) + " 题 | 待复习: " +
+                ReviewService.getInstance().countDue(user.getUserId()) + " 题");
 
         String[] options = {
                 "📝 答题练习",
@@ -106,9 +131,9 @@ public class Main {
                 "❌ 退出程序"
         };
 
-        int choice = ConsoleUtil.selectFromMenu(options);
-
         try {
+            // 菜单读取必须在 try 内：直接回车产生的「输入为空」属于可恢复输入错误
+            int choice = ConsoleUtil.selectFromMenu(options);
             switch (choice) {
                 case 1 -> handleQuiz();
                 case 2 -> handleQuestionManage();
@@ -126,10 +151,20 @@ public class Main {
                     cleanup();
                     return false;
                 }
+                default -> ConsoleUtil.printWarning("无效选择");
             }
+        } catch (EndOfInputException e) {
+            ConsoleUtil.printInfo("输入已结束，退出程序");
+            cleanup();
+            return false;
         } catch (BusinessException e) {
             ConsoleUtil.printError(e.getMessage());
+        } catch (DataAccessException e) {
+            // 不把 SQL 细节抛给用户，完整堆栈写日志便于排查
+            LogUtil.error("操作失败（数据访问）", e);
+            ConsoleUtil.printError("数据操作失败，请重试；若持续出现请查看日志");
         } catch (Exception e) {
+            LogUtil.error("操作异常", e);
             ConsoleUtil.printError("操作异常: " + e.getMessage());
         }
 
@@ -140,6 +175,7 @@ public class Main {
 
     private static void handleRegister() {
         ConsoleUtil.printHeader("注册");
+        ConsoleUtil.printInfo("用户名 2-32 位；密码至少 8 位且需同时包含字母和数字");
         String username = ConsoleUtil.readLine("用户名");
         String password = ConsoleUtil.readPassword("密码");
         String confirmPassword = ConsoleUtil.readPassword("确认密码");
@@ -148,7 +184,7 @@ public class Main {
         }
         String nickname = ConsoleUtil.readLine("昵称");
 
-        User user = UserService.getInstance().register(username, password, nickname);
+        UserService.getInstance().register(username, password, nickname);
 
         // 先登录，再填写考研信息（updateProfile 需要登录态）
         UserService.getInstance().login(username, password);
@@ -228,6 +264,7 @@ public class Main {
                 }
                 ConsoleUtil.pause();
             }
+            default -> ConsoleUtil.printWarning("无效选择");
         }
     }
 
@@ -252,6 +289,7 @@ public class Main {
                 WrongBookService.getInstance().showSummary();
                 ConsoleUtil.pause();
             }
+            default -> ConsoleUtil.printWarning("无效选择");
         }
     }
 
@@ -276,6 +314,7 @@ public class Main {
                 PlanService.getInstance().showRecentPlans(7);
                 ConsoleUtil.pause();
             }
+            default -> ConsoleUtil.printWarning("无效选择");
         }
     }
 
@@ -296,6 +335,7 @@ public class Main {
                 StatisticsService.getInstance().exportReport();
                 ConsoleUtil.pause();
             }
+            default -> ConsoleUtil.printWarning("无效选择");
         }
     }
 
@@ -328,6 +368,7 @@ public class Main {
                 }
                 ConsoleUtil.pause();
             }
+            default -> ConsoleUtil.printWarning("无效选择");
         }
     }
 
@@ -368,26 +409,40 @@ public class Main {
                 UserService.getInstance().changePassword(oldPwd, newPwd);
                 ConsoleUtil.pause();
             }
+            default -> ConsoleUtil.printWarning("无效选择");
         }
     }
 
     // ==================== 复习提醒 ====================
 
+    /**
+     * 检查复习提醒，并支持立即开始艾宾浩斯复习
+     */
     private static void handleReviewCheck() {
         if (reminderThread != null) {
             reminderThread.manualCheck();
         }
-        int dueCount = dao.ReviewReminderDao.getInstance().countDue(
-                UserService.getInstance().getCurrentUser().getUserId());
+        int userId = UserService.getInstance().getCurrentUser().getUserId();
+        int dueCount = ReviewService.getInstance().countDue(userId);
         ConsoleUtil.printInfo("当前待复习题目: " + dueCount + " 道");
+
+        if (dueCount > 0 && ConsoleUtil.confirm("现在就开始复习这些题目？")) {
+            int count = ConsoleUtil.readInt("本次复习题数", 1, Math.max(1, dueCount));
+            int done = QuizService.getInstance().startReview(Math.min(count, dueCount));
+            ConsoleUtil.printInfo("本次复习完成 " + done + " 题，已按遗忘曲线排入下一轮");
+        }
         ConsoleUtil.pause();
     }
 
     // ==================== 辅助方法 ====================
 
     private static void startReminderThread() {
+        int userId = UserService.getInstance().getCurrentUser().getUserId();
+        // 换账号登录时必须重建线程，否则后台仍按上一个 userId 提醒
+        if (reminderThread != null && reminderThread.getUserId() != userId) {
+            cleanup();
+        }
         if (reminderThread == null || !reminderThread.isRunning()) {
-            int userId = UserService.getInstance().getCurrentUser().getUserId();
             reminderThread = new ReviewReminderThread(userId);
             reminderThread.startScheduled();
         }
@@ -397,6 +452,16 @@ public class Main {
         if (reminderThread != null) {
             reminderThread.stop();
             reminderThread = null;
+        }
+    }
+
+    /** 关闭数据库共享连接（可重复调用） */
+    private static void shutdownQuietly() {
+        try {
+            cleanup();
+            DbUtil.getInstance().shutdown();
+        } catch (Exception e) {
+            LogUtil.error("退出清理失败", e);
         }
     }
 }

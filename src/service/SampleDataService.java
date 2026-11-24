@@ -10,6 +10,7 @@ import model.TrueFalseQuestion;
 import util.ConsoleUtil;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 示例数据初始化服务
@@ -29,19 +30,24 @@ public class SampleDataService {
     /**
      * 检查并导入示例数据
      * 只在题库为空时导入，避免重复
+     *
+     * <p>修复：
+     * <ul>
+     *   <li>空题库判断由「逐科目 COUNT」改为一次批量统计（消除 N+1）；</li>
+     *   <li>121 条 INSERT 包裹在单个事务中，导入速度提升一个数量级，
+     *       且中途失败会整体回滚，不会留下半成品题库。</li>
+     * </ul>
      */
     public void initIfEmpty() {
         int userId = UserService.getInstance().getCurrentUser().getUserId();
         List<Subject> subjects = subjectDao.findByUserId(userId);
-
-        boolean hasData = false;
-        for (Subject s : subjects) {
-            if (questionDao.countBySubject(s.getSubjectId()) > 0) {
-                hasData = true;
-                break;
-            }
+        if (subjects.isEmpty()) {
+            return;
         }
 
+        List<Integer> subjectIds = subjects.stream().map(Subject::getSubjectId).toList();
+        Map<Integer, Integer> counts = questionDao.countBySubjects(subjectIds);
+        boolean hasData = counts.values().stream().anyMatch(c -> c != null && c > 0);
         if (hasData) {
             return; // 已有数据，跳过
         }
@@ -59,24 +65,28 @@ public class SampleDataService {
             }
         }
 
-        int count = 0;
-        if (politicsId != null) {
-            count += loadPoliticsQuestions(politicsId);
-            count += loadPoliticsExtra(politicsId);
-        }
-        if (englishId != null) {
-            count += loadEnglishQuestions(englishId);
-            count += loadEnglishExtra(englishId);
-        }
-        if (mathId != null) {
-            count += loadMathQuestions(mathId);
-            count += loadMathExtra(mathId);
-        }
-        if (majorId != null) {
-            count += loadMajorQuestions(majorId);
-        }
+        final Integer fPolitics = politicsId, fEnglish = englishId, fMath = mathId, fMajor = majorId;
+        int imported = util.DbUtil.getInstance().executeInTransaction(conn -> {
+            int count = 0;
+            if (fPolitics != null) {
+                count += loadPoliticsQuestions(fPolitics);
+                count += loadPoliticsExtra(fPolitics);
+            }
+            if (fEnglish != null) {
+                count += loadEnglishQuestions(fEnglish);
+                count += loadEnglishExtra(fEnglish);
+            }
+            if (fMath != null) {
+                count += loadMathQuestions(fMath);
+                count += loadMathExtra(fMath);
+            }
+            if (fMajor != null) {
+                count += loadMajorQuestions(fMajor);
+            }
+            return count;
+        });
 
-        ConsoleUtil.printSuccess("示例数据导入完成！共导入 " + count + " 道题目");
+        ConsoleUtil.printSuccess("示例数据导入完成！共导入 " + imported + " 道题目");
     }
 
     // ==================== 政治题目 ====================

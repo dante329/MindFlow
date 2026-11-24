@@ -7,7 +7,7 @@ package model;
 public class TrueFalseQuestion extends Question {
 
     public TrueFalseQuestion() {
-        this.questionType = Type.TRUE_FALSE;
+        setQuestionType(Type.TRUE_FALSE);
     }
 
     public TrueFalseQuestion(int subjectId, int difficulty, String content, String answer) {
@@ -23,11 +23,11 @@ public class TrueFalseQuestion extends Question {
      * 获取答案的中文描述
      */
     public String getAnswerDisplay() {
-        if ("T".equalsIgnoreCase(answer)) {
+        if ("T".equalsIgnoreCase(getAnswer())) {
             return "正确 ✓";
-        } else if ("F".equalsIgnoreCase(answer)) {
+        } else if ("F".equalsIgnoreCase(getAnswer())) {
             return "错误 ✗";
         }
-        return answer;
+        return getAnswer();
     }
 }
