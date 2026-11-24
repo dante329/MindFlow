@@ -36,3 +36,7 @@ mindflow.db
 exports/
 *.docx
 *.doc
+### WAL 侧车文件 ###
+mindflow.db-wal
+mindflow.db-shm
+mindflow.db-journal

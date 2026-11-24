@@ -144,25 +144,188 @@ def add_table_with_data(doc, headers, rows, col_widths=None):
 
 
 def add_toc(doc):
-    """Insert a TOC field code."""
-    paragraph = doc.add_paragraph()
-    run = paragraph.add_run()
-    fldChar1 = OxmlElement('w:fldChar')
-    fldChar1.set(qn('w:fldCharType'), 'begin')
-    instrText = OxmlElement('w:instrText')
-    instrText.set(qn('xml:space'), 'preserve')
-    instrText.text = 'TOC \\o "1-3" \\h \\z \\u'
-    fldChar2 = OxmlElement('w:fldChar')
-    fldChar2.set(qn('w:fldCharType'), 'separate')
-    fldChar3 = OxmlElement('w:t')
-    fldChar3.text = '（右键点击此处，选择\u201c更新域\u201d以生成目录）'
-    fldChar4 = OxmlElement('w:fldChar')
-    fldChar4.set(qn('w:fldCharType'), 'end')
-    run._r.append(fldChar1)
-    run._r.append(instrText)
-    run._r.append(fldChar2)
-    run._r.append(fldChar3)
-    run._r.append(fldChar4)
+    """Insert a manual TOC with dot leaders and real page numbers.
+
+    Page numbers come from toc_pagemap.json (built by a two-pass render:
+    pass A writes placeholder numbers, the PDF render maps headings to pages,
+    pass B writes the real numbers).
+    """
+    import json as _json
+    import re as _re
+    from docx.enum.text import WD_TAB_ALIGNMENT, WD_TAB_LEADER
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    map_path = os.path.join(here, 'toc_pagemap.json')
+    pagemap = {}
+    if os.path.exists(map_path):
+        with open(map_path, encoding='utf-8') as f:
+            pagemap = _json.load(f)
+
+    with open(os.path.abspath(__file__), encoding='utf-8') as f:
+        src = f.read()
+    entries = [(m.group(1), int(m.group(2)))
+               for m in _re.finditer(r"add_heading\(doc, '([^']+)', level=(\d)\)", src)]
+
+    for text, level in entries:
+        p = doc.add_paragraph()
+        pf = p.paragraph_format
+        pf.left_indent = Cm(0.74 * (level - 1))
+        pf.space_after = Pt(2)
+        pf.space_before = Pt(2)
+        pf.tab_stops.add_tab_stop(Cm(15.0), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+        run = p.add_run(text + '\t' + str(pagemap.get(text, 1)))
+        set_run_font(run, '宋体', Pt(12) if level == 1 else Pt(10.5), bold=(level == 1))
+
+
+def fix_headers_footers(doc):
+    """Replace HiGo template branding in headers/footers and rebuild layout."""
+    repl = [
+        ('HiGo电子商务网站项目', 'MindFlow考研备考复习系统'),
+        ('HiGo 电子商务网站项目', 'MindFlow 考研备考复习系统'),
+        ('HiGo电子商务网站', 'MindFlow考研备考复习系统'),
+        ('HiGo 电子商务网站', 'MindFlow 考研备考复习系统'),
+        ('HiGo', 'MindFlow'),
+        ('电子商务网站项目', '考研备考复习系统'),
+        ('电子商务网站', '考研备考复习系统'),
+    ]
+    elements = []
+    for s in doc.sections:
+        for part in (s.header, s.footer, s.first_page_header,
+                     s.first_page_footer, s.even_page_header, s.even_page_footer):
+            elements.append(part._element)
+    for el in elements:
+        # walk runs in order, skipping PAGE/NUMPAGES field result runs,
+        # because template branding text is split across many tiny runs
+        state = 'text'
+        plain_runs = []
+        for r in el.iter(qn('w:r')):
+            fc = r.find(qn('w:fldChar'))
+            if fc is not None:
+                ft = fc.get(qn('w:fldCharType'))
+                if ft == 'begin':
+                    state = 'code'
+                elif ft == 'separate':
+                    state = 'result'
+                elif ft == 'end':
+                    state = 'text'
+                continue
+            if state == 'result':
+                continue
+            if r.find(qn('w:t')) is not None:
+                plain_runs.append(r)
+        joined = ''.join((r.find(qn('w:t')).text or '') for r in plain_runs)
+        if not any(k in joined for k in ('HiGo', '电子商务')):
+            continue
+        new = joined
+        for a, b in repl:
+            new = new.replace(a, b)
+        for i, r in enumerate(plain_runs):
+            t = r.find(qn('w:t'))
+            t.text = new if i == 0 else ''
+
+    # rebuild header paragraphs: left brand text + right-aligned tab + doc title
+    from docx.shared import Emu as _Emu
+    from docx.enum.text import WD_TAB_ALIGNMENT as _TAB_RIGHT
+
+    def _set_right_tab(p_el, width_emu):
+        """Clear the Header/Footer style's center+right tabs and install a
+        single right tab at the text-width edge, so '\\t' lands flush right."""
+        tw = int(width_emu / 635)
+        pPr = p_el.find(qn('w:pPr'))
+        if pPr is None:
+            pPr = OxmlElement('w:pPr')
+            p_el.insert(0, pPr)
+        old = pPr.find(qn('w:tabs'))
+        if old is not None:
+            pPr.remove(old)
+        tabs = OxmlElement('w:tabs')
+        for val, pos in (('clear', 4153), ('clear', 8306), ('right', tw)):
+            t = OxmlElement('w:tab')
+            t.set(qn('w:val'), val)
+            t.set(qn('w:pos'), str(pos))
+            tabs.append(t)
+        pPr.insert_element_before(
+            tabs, 'w:suppressAutoHyphens', 'w:kinsoku', 'w:wordWrap',
+            'w:overflowPunct', 'w:topLinePunct', 'w:autoSpaceDE', 'w:autoSpaceDN',
+            'w:bidi', 'w:adjustRightInd', 'w:snapToGrid', 'w:spacing', 'w:ind',
+            'w:contextualSpacing', 'w:mirrorIndents', 'w:suppressOverlap', 'w:jc',
+            'w:textDirection', 'w:textAlignment', 'w:textboxTightWrap',
+            'w:outlineLvl', 'w:divId', 'w:cnfStyle', 'w:rPr', 'w:sectPr', 'w:pPrChange')
+
+    for s in doc.sections:
+        width = s.page_width - s.left_margin - s.right_margin
+        for part in (s.header, s.first_page_header, s.even_page_header):
+            for para in part.paragraphs:
+                if not para.text.strip():
+                    continue
+                for r in list(para._p.findall(qn('w:r'))):
+                    para._p.remove(r)
+                r1 = para.add_run('MindFlow考研备考复习系统')
+                set_run_font(r1, '宋体', Pt(9))
+                r2 = para.add_run('\t\t系统设计说明书')
+                set_run_font(r2, '宋体', Pt(9))
+
+    # rebuild footer paragraphs that carry PAGE/NUMPAGES fields so the
+    # cached field results and separators stay consistent
+    import json as _json
+    total = 60
+    map_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'toc_pagemap.json')
+    if os.path.exists(map_path):
+        with open(map_path, encoding='utf-8') as f:
+            total = max(_json.load(f).values())
+
+    def _mk_run(text):
+        r = OxmlElement('w:r')
+        t = OxmlElement('w:t')
+        t.set(qn('xml:space'), 'preserve')
+        t.text = text
+        r.append(t)
+        return r
+
+    def _mk_field(instr, cached):
+        out = []
+        for kind, payload in (('begin', None), ('instr', instr), ('separate', None),
+                              ('text', cached), ('end', None)):
+            r = OxmlElement('w:r')
+            if kind == 'instr':
+                e = OxmlElement('w:instrText')
+                e.set(qn('xml:space'), 'preserve')
+                e.text = payload
+            elif kind == 'text':
+                e = OxmlElement('w:t')
+                e.set(qn('xml:space'), 'preserve')
+                e.text = payload
+            else:
+                e = OxmlElement('w:fldChar')
+                e.set(qn('w:fldCharType'), kind)
+            r.append(e)
+            out.append(r)
+        return out
+
+    for s in doc.sections:
+        for part in (s.footer, s.first_page_footer, s.even_page_footer):
+            # drop leftover branding paragraphs (template keeps brand text
+            # and page-number fields in separate paragraphs)
+            for p in list(part._element.iter(qn('w:p'))):
+                instrs = [it.text or '' for it in p.iter(qn('w:instrText'))]
+                if any('PAGE' in x for x in instrs):
+                    continue
+                txt = ''.join(t.text or '' for t in p.iter(qn('w:t')))
+                if txt.strip() and any(k in txt for k in ('MindFlow', 'HiGo', '电子商务')):
+                    p.getparent().remove(p)
+            for p in part._element.iter(qn('w:p')):
+                instrs = [it.text or '' for it in p.iter(qn('w:instrText'))]
+                if not any('PAGE' in x for x in instrs):
+                    continue
+                for r in list(p.findall(qn('w:r'))):
+                    p.remove(r)
+                p.append(_mk_run('\t\t第 '))
+                for r in _mk_field(' PAGE ', '1'):
+                    p.append(r)
+                p.append(_mk_run(' 页 / 共 '))
+                for r in _mk_field(' NUMPAGES ', str(total)):
+                    p.append(r)
+                p.append(_mk_run(' 页'))
 
 
 def read_source(rel_path):
@@ -178,8 +341,20 @@ def read_source(rel_path):
 
 def main():
     print("Loading template...")
-    doc = Document(TEMPLATE_PATH)
-    
+    if os.path.exists(TEMPLATE_PATH):
+        template = TEMPLATE_PATH
+    elif os.path.exists(OUTPUT_PATH):
+        # 原始模板缺失时，用上次生成的设计文档做模板：
+        # 其样式表（我的正文/p0/标题）、页眉页脚与节属性和原模板一致
+        template = OUTPUT_PATH
+        print(f"原模板缺失，回退使用已有文档作为模板: {template}")
+    else:
+        raise FileNotFoundError("模板与既有文档均不存在，无法生成")
+    doc = Document(template)
+
+    # Remove/replace HiGo branding in headers & footers
+    fix_headers_footers(doc)
+
     # Clear body but preserve sectPr
     body = doc.element.body
     sectPr = body.find(qn('w:sectPr'))
@@ -211,9 +386,9 @@ def main():
     info_items = [
         ('项目名称', 'MindFlow考研备考复习系统'),
         ('文档编号', 'MF-DESIGN-001'),
-        ('版本号', 'V1.0'),
-        ('编写日期', '2025年1月'),
-        ('编写人员', 'MindFlow开发团队'),
+        ('版本号', 'V1.1'),
+        ('编写日期', '2026年11月'),
+        ('编写人员', '何冠宇、杨雨鸿、张艾嘉、李冰鑫、胡娉睿'),
     ]
     for label, value in info_items:
         p = doc.add_paragraph()
@@ -283,23 +458,27 @@ def main():
     
     add_heading(doc, '2.1.1 需求概述', level=3)
     add_body_paragraph(doc, 'MindFlow考研备考复习系统需要满足以下核心需求：')
-    add_body_paragraph(doc, '（1）用户管理需求：系统需要提供用户注册、登录、登出和个人信息管理功能。用户注册时需要校验用户名和密码的有效性，密码需经过哈希加密存储以确保安全性。新用户注册后系统自动初始化政治、英语、数学、专业课四个考研预设科目。')
+    add_body_paragraph(doc, '（1）用户管理需求：系统需要提供用户注册、登录、登出和个人信息管理功能。用户注册时需要校验用户名格式和密码强度（长度8-64位且同时包含字母与数字），密码采用PBKDF2WithHmacSHA256算法（210000次迭代+16字节随机盐）哈希存储；登录失败实施限流锁定以抵御暴力破解。新用户注册后系统自动初始化政治、英语、数学、专业课四个考研预设科目。')
     add_body_paragraph(doc, '（2）科目管理需求：用户可以查看、添加、修改和删除自定义科目。预设科目不允许删除但可以修改描述和总分。每个科目下可以管理知识点，支持树形层级结构。')
     add_body_paragraph(doc, '（3）题库管理需求：系统支持选择题、判断题、填空题三种题型的增删改查操作。题目可以关联知识点，设置难度等级（1-5星），并提供解析信息。支持按关键词搜索题目。')
-    add_body_paragraph(doc, '（4）答题练习需求：提供随机练习、错题重做、按题型练习三种模式。答题过程实时计时，使用策略模式对不同题型进行判分。每道题作答完毕后立即显示结果和解析，并自动保存答题记录。')
+    add_body_paragraph(doc, '（4）答题练习需求：提供随机练习、错题重做、按题型练习、艾宾浩斯复习四种模式。答题过程实时计时，使用策略模式对不同题型进行判分。每道题作答完毕后立即显示结果和解析，并自动保存答题记录。')
     add_body_paragraph(doc, '（5）错题本需求：自动收集用户答错的题目，记录错误次数和掌握程度。支持查看全部错题、未掌握错题和错题统计摘要。答对错题时自动提升掌握程度。')
     add_body_paragraph(doc, '（6）每日计划需求：用户可以创建每日学习计划，设定目标题数。系统自动跟踪实际完成进度，以可视化进度条展示完成情况。支持查看最近N天的计划历史和连续打卡天数统计。')
     add_body_paragraph(doc, '（7）学习统计需求：提供综合统计面板，展示总体数据、今日数据、各科正确率、错题数据和打卡数据。支持将学习报告导出为CSV文件。')
-    add_body_paragraph(doc, '（8）复习提醒需求：基于艾宾浩斯遗忘曲线，在用户答题后自动创建复习提醒。使用多线程后台定时任务（ScheduledExecutorService）每5分钟检查到期提醒，以守护线程方式运行，不影响主程序正常退出。')
+    add_body_paragraph(doc, '（8）复习提醒需求：基于艾宾浩斯遗忘曲线实现七阶段（1/2/4/7/15/30/90天）复习闭环：答题后幂等排期，复习答对推进下一阶段，答错重置回第一阶段，完成第七阶段后结束周期。使用多线程后台定时任务（ScheduledExecutorService）每5分钟检查到期提醒，以守护线程方式运行，不影响主程序正常退出。')
     
     add_heading(doc, '2.1.2 系统开发环境概述', level=3)
     env_data = [
-        ['开发语言', 'Java 17+'],
+        ['开发语言', 'Java SE 21（仅标准库，不使用任何框架）'],
         ['开发工具', 'IntelliJ IDEA / VS Code'],
-        ['数据库', 'SQLite 3（嵌入式）'],
-        ['构建工具', 'javac 直接编译 / Maven（可选）'],
-        ['运行环境', 'JDK 17+，支持 Windows/macOS/Linux'],
-        ['设计模式', '工厂模式、策略模式、模板方法模式、单例模式'],
+        ['数据库', 'SQLite 3（嵌入式，sqlite-jdbc 3.46.1 原生JDBC驱动）'],
+        ['构建工具', 'build.sh 脚本 + javac 直接编译（不使用 Maven/Gradle）'],
+        ['运行环境', 'JDK 21+，支持 Windows/macOS/Linux'],
+        ['设计模式', '工厂模式、策略模式、模板方法模式、单例模式、DAO模式'],
+        ['密码算法', 'PBKDF2WithHmacSHA256（JDK SecretKeyFactory 实现）'],
+        ['日志组件', '自研 LogUtil（纯JDK实现，支持级别与{}占位符）'],
+        ['JSON解析', '自研 JsonUtil 轻量解析器（不引入Gson/Jackson）'],
+        ['测试框架', 'JUnit 5（junit-platform-console-standalone 1.10.3）'],
         ['交互方式', '控制台命令行界面（Console UI）'],
         ['字符编码', 'UTF-8'],
     ]
@@ -312,8 +491,8 @@ def main():
     add_body_paragraph(doc, '本章对MindFlow考研备考复习系统的各功能模块进行详细的需求分析，明确每个功能的输入、处理逻辑和输出要求。以下表格对各模块的功能需求进行了系统化的梳理和描述。')
     
     req_data = [
-        ['用户管理', '用户注册', '用户名、密码、昵称', '校验输入有效性；检查用户名唯一性；密码SHA-256哈希加密；写入users表；初始化4个预设科目', '返回User对象；控制台提示注册成功'],
-        ['用户管理', '用户登录', '用户名、密码', '查询users表；验证密码哈希匹配；设置当前会话用户', '登录成功返回User对象；失败抛出BusinessException'],
+        ['用户管理', '用户注册', '用户名、密码、昵称', '校验用户名格式与密码强度；检查用户名唯一性；密码PBKDF2哈希加密；事务内写入users表并初始化4个预设科目', '返回User对象；控制台提示注册成功'],
+        ['用户管理', '用户登录', '用户名、密码', '限流检查；查询users表；常量时间验证密码哈希；旧格式透明升级；设置当前会话用户', '登录成功返回User对象；失败统一提示用户名或密码错误；连续失败触发指数退避锁定'],
         ['用户管理', '修改密码', '原密码、新密码', '验证原密码正确性；校验新密码长度；更新users表password字段', '控制台提示修改成功'],
         ['用户管理', '更新个人信息', '昵称、目标院校、目标专业、考试日期', '获取当前用户；更新对应字段；写入users表', '控制台提示更新成功'],
         ['科目管理', '查看科目列表', '当前用户ID', '查询subjects表；统计每个科目的题目数量', '格式化显示科目列表含题目计数'],
@@ -322,20 +501,22 @@ def main():
         ['科目管理', '知识点管理', '科目ID、父节点ID、知识点名', '插入knowledge_points表；支持树形层级', '控制台提示添加成功'],
         ['题库管理', '添加题目', '科目ID、题型、难度、内容、选项/答案、解析', '通过QuestionFactory创建对应子类；插入questions表', '返回Question对象含自增ID'],
         ['题库管理', '查看题目列表', '科目ID', '查询questions表；格式化显示题型、难度、内容摘要', '控制台分页显示题目列表'],
-        ['题库管理', '搜索题目', '科目ID、关键词', '模糊匹配content字段', '返回匹配的Question列表'],
+        ['题库管理', '搜索题目', '科目ID、关键词', '转义LIKE通配符后模糊匹配content字段', '返回匹配的Question列表'],
         ['题库管理', '删除题目', '题目ID', '确认操作；删除questions表记录', '控制台提示删除成功'],
         ['答题练习', '随机练习', '科目ID、题目数量', '从questions表随机抽取指定数量题目', '进入逐题作答流程'],
         ['答题练习', '错题重做', '题目数量', '查询wrong_questions表中未掌握的题目', '进入错题重做流程'],
         ['答题练习', '判分处理', '题目对象、用户答案', '通过GradingStrategyFactory获取对应策略；执行grade方法', '返回布尔值表示是否正确'],
-        ['答题练习', '答题记录', '用户ID、题目ID、答案、是否正确、用时', '插入answer_records表；更新错题本；创建复习提醒', '本轮结束显示统计摘要'],
+        ['答题练习', '答题记录', '用户ID、题目ID、答案、是否正确、用时', '同一事务内插入answer_records表、UPSERT错题本、幂等排期复习提醒', '本轮结束显示统计摘要'],
+        ['答题练习', '复习模式', '待复习提醒列表', '按到期日期取出提醒对应题目作答；答对推进阶段，答错重置第1阶段', '完成本轮复习并更新提醒状态'],
         ['错题本', '查看错题列表', '当前用户ID', '联查wrong_questions和questions表', '格式化显示错题信息和掌握程度'],
         ['错题本', '错题统计', '当前用户ID', '统计总数、未掌握数、已掌握数', '显示统计摘要和掌握率百分比'],
         ['每日计划', '创建计划', '科目ID、目标题数、备注', '插入daily_plans表', '控制台提示创建成功'],
         ['每日计划', '查看今日计划', '当前用户ID', '查询当天计划；统计今日答题数和正确数', '显示进度条和完成率'],
         ['学习统计', '综合面板', '当前用户ID', '聚合answer_records、study_sessions、wrong_questions、daily_plans数据', 'ASCII图表显示各维度统计'],
-        ['学习统计', '导出报告', '当前用户ID', '汇总各科统计数据；调用FileExportUtil导出CSV', '返回导出文件路径'],
+        ['学习统计', '导出报告', '当前用户ID', '批量聚合各科统计；CSV公式注入中和；文件名白名单净化后导出', '返回导出文件路径'],
         ['复习提醒', '定时检查', '用户ID', 'ScheduledExecutorService每5分钟触发；查询review_reminders表到期记录', '控制台输出待复习题目列表'],
-        ['复习提醒', '创建提醒', '用户ID、题目ID', '根据艾宾浩斯曲线计算下次复习日期；插入review_reminders表', '自动创建下一轮复习计划'],
+        ['复习提醒', '创建提醒', '用户ID、题目ID', '根据艾宾浩斯曲线计算复习日期；INSERT OR IGNORE幂等插入（部分唯一索引兜底）', '同题仅保留一条待复习提醒'],
+        ['复习提醒', '阶段推进', '提醒记录、复习结果', '答对：标记完成并按下一阶段间隔排期；答错：重置第1阶段次日复习；第7阶段完成后结束', '更新review_reminders表阶段与状态'],
     ]
     add_table_with_data(doc, ['模块', '功能', '输入', '处理逻辑', '输出'], req_data)
     
@@ -347,15 +528,15 @@ def main():
     add_heading(doc, '4.1 系统总体结构确认', level=2)
     add_body_paragraph(doc, 'MindFlow考研备考复习系统采用经典的分层架构设计，将整个系统划分为表现层、业务逻辑层、数据访问层和数据存储层四个层次。这种分层架构使得各层职责清晰、相互解耦，便于独立开发、测试和维护。')
     add_body_paragraph(doc, '表现层（Console UI）：由Main.java中的菜单驱动循环构成，负责接收用户输入、调用业务服务、格式化输出结果。该层不包含任何业务逻辑，仅作为用户与系统交互的入口。')
-    add_body_paragraph(doc, '业务逻辑层（Service）：包含UserService、SubjectService、QuestionService、QuizService、WrongBookService、PlanService、StatisticsService共7个核心服务类，以及SampleDataService辅助服务。每个服务类采用单例模式（Singleton），通过getInstance()方法获取实例，确保全局状态一致性。业务逻辑层负责业务流程编排、数据校验、异常处理和跨模块协调。')
+    add_body_paragraph(doc, '业务逻辑层（Service）：包含UserService、SubjectService、QuestionService、QuizService、WrongBookService、PlanService、StatisticsService、ReviewService共8个核心服务类，以及SampleDataService辅助服务。其中ReviewService专门承载艾宾浩斯复习的排期与阶段推进逻辑，使复习闭环独立于答题流程可单独测试。每个服务类采用单例模式（Singleton），通过getInstance()方法获取实例，确保全局状态一致性。业务逻辑层负责业务流程编排、数据校验、异常处理和跨模块协调。')
     add_body_paragraph(doc, '数据访问层（DAO）：包含UserDao、SubjectDao、QuestionDao、AnswerRecordDao、WrongQuestionDao、DailyPlanDao、StudySessionDao、KnowledgePointDao、ReviewReminderDao共9个DAO类，均继承自BaseDao基类。DAO层封装了所有SQL操作，对外提供面向对象的CRUD接口，屏蔽了底层数据库细节。')
-    add_body_paragraph(doc, '数据存储层（SQLite）：使用SQLite嵌入式数据库，数据库文件存储在本地磁盘上，无需独立的数据库服务器进程。通过DbUtil工具类统一管理数据库连接的获取和释放。')
+    add_body_paragraph(doc, '数据存储层（SQLite）：使用SQLite嵌入式数据库，数据库文件存储在本地磁盘上，无需独立的数据库服务器进程。通过DbUtil工具类统一管理数据库连接：进程内共享单一Connection，配合公平ReentrantLock串行化访问以保证SQLite单写者语义下的线程安全；开启WAL日志模式、busy_timeout与外键约束；提供ThreadLocal事务绑定与savepoint嵌套事务支持；并通过PRAGMA user_version实现schema增量迁移。')
     
     add_heading(doc, '4.2 系统架构及模块设计', level=2)
     
     add_heading(doc, '4.2.1 系统架构', level=3)
     add_body_paragraph(doc, '系统整体架构遵循MVC（Model-View-Controller）设计思想的控制台变体。Model层由model包下的实体类组成，包括User、Subject、Question及其子类（ChoiceQuestion、TrueFalseQuestion、FillBlankQuestion）、AnswerRecord、WrongQuestion、DailyPlan、StudySession、KnowledgePoint、ReviewReminder等。View层和Controller层合并为Main.java中的控制台交互逻辑，通过调用Service层的方法来完成业务处理。')
-    add_body_paragraph(doc, '系统还包含了util工具包（ConsoleUtil、DbUtil、FileExportUtil、PasswordUtil）、exception异常包（BusinessException、DataNotFoundException、DuplicateException）、factory工厂包（QuestionFactory）、strategy策略包（GradingStrategy接口及其三个实现类）和thread线程包（ReviewReminderThread）。这些辅助模块为核心业务提供了基础设施支撑。')
+    add_body_paragraph(doc, '系统还包含了util工具包（ConsoleUtil、DbUtil、FileExportUtil、PasswordUtil、LoginAttemptGuard、JsonUtil、TimestampUtil、LogUtil）、exception异常包（BusinessException、DataNotFoundException、DuplicateException、DataAccessException、AccountLockedException、EndOfInputException）、factory工厂包（QuestionFactory）、strategy策略包（GradingStrategy接口及其三个实现类）和thread线程包（ReviewReminderThread）。这些辅助模块为核心业务提供了基础设施支撑：LoginAttemptGuard实现登录失败限流，JsonUtil提供不依赖第三方库的JSON解析，TimestampUtil提供多格式容错的时间解析，LogUtil为纯JDK日志实现，DataAccessException将SQL细节与用户提示隔离，EndOfInputException支撑输入流耗尽时的优雅退出。')
     
     add_heading(doc, '4.2.2 设计模式应用', level=3)
     add_body_paragraph(doc, 'MindFlow系统在多个关键场景中运用了经典的面向对象设计模式，以下逐一说明：')
@@ -366,9 +547,9 @@ def main():
     
     add_body_paragraph(doc, '（3）模板方法模式（Template Method Pattern）：Question抽象基类定义了formatDisplay()方法作为题目展示的模板，其中包含题型标签、难度星级和内容显示的通用逻辑。ChoiceQuestion子类重写了该方法，在父类输出的基础上追加了A/B/C/D四个选项的显示。模板方法模式确保了所有题型的展示格式保持一致的基础框架，同时允许子类定制特定部分。')
     
-    add_body_paragraph(doc, '（4）单例模式（Singleton Pattern）：所有Service类和DAO类均采用饿汉式单例模式，通过private static final INSTANCE字段和public static getInstance()方法实现。单例模式确保了全局只有一个服务实例，避免了重复创建带来的资源浪费和状态不一致问题，特别适合管理数据库连接和用户会话状态。')
+    add_body_paragraph(doc, '（4）单例模式（Singleton Pattern）：Service类和DAO类采用饿汉式单例（private static final INSTANCE字段+getInstance()方法）；DbUtil因构造过程涉及数据库连接与迁移，采用volatile+双重检查锁（DCL）的懒汉式单例，并额外提供resetInstanceForTest()供集成测试注入临时库路径。单例模式确保全局只有一个服务实例，避免重复创建带来的资源浪费和状态不一致问题，特别适合管理共享数据库连接和用户会话状态。')
     
-    add_body_paragraph(doc, '（5）DAO模式（Data Access Object Pattern）：BaseDao抽象基类提供了通用的数据库操作方法（getConnection、closeResources等），各具体DAO类继承BaseDao并实现特定实体的CRUD操作。DAO模式将数据访问逻辑与业务逻辑分离，使得业务层不需要关心SQL语句的细节，同时也便于将来更换数据库时只修改DAO层而不影响上层代码。')
+    add_body_paragraph(doc, '（5）DAO模式（Data Access Object Pattern）：BaseDao抽象基类以模板方法的方式封装JDBC通用流程——获取DbUtil托管连接、持有全局锁、PreparedStatement参数绑定、ResultSet行映射（RowMapper函数式接口）、资源关闭与异常转译（SQLException统一包装为DataAccessException），对外提供queryForObject/queryList/queryForList/executeUpdate/queryLong/queryGrouped等通用操作；各具体DAO类继承BaseDao，只提供SQL语句与行映射逻辑。DAO模式将数据访问逻辑与业务逻辑分离，业务层不关心SQL细节，将来更换数据库只需修改DAO层。')
     
     doc.add_page_break()
     
@@ -378,16 +559,16 @@ def main():
     
     # ----- 5.1 用户管理模块 -----
     add_heading(doc, '5.1 用户管理模块', level=2)
-    add_body_paragraph(doc, '用户管理模块是系统的基础模块，负责用户的注册、登录、登出和个人信息管理等核心功能。该模块通过UserService业务服务类和UserDao数据访问类协同工作，实现了完整的用户生命周期管理。用户注册时系统会自动为新用户初始化政治、英语、数学、专业课四个考研预设科目，确保用户首次登录后即可开始使用系统。密码采用SHA-256哈希算法加密存储，确保用户凭证的安全性。该模块涉及的数据表为users表和subjects表。')
+    add_body_paragraph(doc, '用户管理模块是系统的基础模块，负责用户的注册、登录、登出和个人信息管理等核心功能。该模块通过UserService业务服务类和UserDao数据访问类协同工作，实现了完整的用户生命周期管理。用户注册时系统会在同一事务内为新用户初始化政治、英语、数学、专业课四个考研预设科目，确保用户首次登录后即可开始使用系统，且注册与科目初始化要么全部成功要么全部回滚。密码采用PBKDF2WithHmacSHA256算法（210000次迭代+16字节随机盐）哈希存储，存储格式为带版本号的"pbkdf2-sha256$迭代次数$盐$哈希"；对历史SHA-256格式账号保持兼容并在登录成功后透明升级。登录环节引入LoginAttemptGuard失败限流（指数退避锁定）与统一错误提示，抵御暴力破解和用户名枚举。该模块涉及的数据表为users表和subjects表。')
     add_body_paragraph(doc, '下面对其功能进行说明：')
     
-    add_body_paragraph(doc, '1、用户注册功能：用户在控制台输入用户名、密码和昵称后，系统首先校验用户名长度不少于2个字符、密码长度不少于4个字符。然后查询users表检查用户名是否已被占用，若已存在则抛出DuplicateException异常。校验通过后，使用PasswordUtil.hashPassword()方法对密码进行SHA-256哈希处理，将用户信息插入users表并获取自增主键。最后调用initPresetSubjects()方法为新用户创建四个预设科目。整个注册流程涉及users表的INSERT操作和subjects表的批量INSERT操作。')
+    add_body_paragraph(doc, '1、用户注册功能：用户在控制台输入用户名、密码（无回显输入）和昵称后，系统首先校验用户名格式（字母开头的字母/数字/下划线组合）和密码强度（长度8-64位、必须同时包含字母与数字，由PasswordUtil.checkPasswordPolicy()实现）。然后查询users表检查用户名是否已被占用，若已存在则抛出DuplicateException异常；数据库UNIQUE约束作为并发兜底，冲突时同样转译为DuplicateException。校验通过后使用PasswordUtil.hashPassword()进行PBKDF2哈希处理。用户插入与initPresetSubjects()四个预设科目的批量插入在DbUtil.executeInTransaction()的同一事务中完成，任一步失败整体回滚，杜绝"有用户无科目"的中间态。')
     
-    add_body_paragraph(doc, '2、用户登录功能：用户输入用户名和密码后，系统通过UserDao.findByUsername()方法查询users表获取用户记录。若用户不存在则抛出"用户不存在"异常；若存在则使用PasswordUtil.verifyPassword()方法比对密码哈希值，不匹配则抛出"密码错误"异常。验证成功后将User对象赋值给currentUser字段，建立会话级别的用户上下文。后续所有需要身份验证的操作都通过getCurrentUser()方法获取当前登录用户。')
+    add_body_paragraph(doc, '2、用户登录功能：登录流程分为四步。（a）限流检查：先查询LoginAttemptGuard中该用户名的锁定状态，锁定期内直接抛出AccountLockedException（携带剩余锁定秒数），即使密码正确也拒绝，防止锁定被绕过。（b）凭证校验：通过UserDao.findByUsername()查询用户，使用PasswordUtil.verifyPassword()以MessageDigest.isEqual常量时间比较哈希，防止时序攻击；用户不存在时对一个固定的假哈希执行同样的校验流程，使"用户不存在"与"密码错误"两种失败路径耗时一致，且对外统一提示"用户名或密码错误"，杜绝用户名枚举。（c）失败限流：校验失败调用LoginAttemptGuard.recordFailure()累计失败次数，10分钟窗口内连续5次失败触发锁定，锁定时长指数退避（30s、60s、120s递增至上限900s）。（d）透明升级：校验成功后若PasswordUtil.needsRehash()判定存储哈希为旧SHA-256格式或迭代次数低于当前标准，则立即用当前参数重新哈希并回写users表，老账号无感完成算法升级；同时recordSuccess()清零失败计数，将User对象赋值给currentUser建立会话上下文。')
     
     add_body_paragraph(doc, '3、用户登出功能：将currentUser字段置为null，清除会话上下文。登出前会输出提示信息告知用户已成功退出。登出后再次调用需要登录的功能时会触发"请先登录"异常。')
     
-    add_body_paragraph(doc, '4、修改密码功能：用户输入原密码和新密码后，系统先验证原密码的正确性，再校验新密码的长度要求。验证通过后使用PasswordUtil.hashPassword()对新密码进行哈希处理，调用UserDao.updatePassword()方法更新users表中的password字段。')
+    add_body_paragraph(doc, '4、修改密码功能：用户输入原密码和新密码（均为无回显输入）后，系统先验证原密码的正确性，再用checkPasswordPolicy()校验新密码强度。验证通过后使用PasswordUtil.hashPassword()对新密码进行PBKDF2哈希处理，调用UserDao.updatePassword()方法更新users表中的password字段。')
     
     add_body_paragraph(doc, '5、更新个人信息功能：用户可以修改昵称、目标院校、目标专业和考试日期四项个人信息。系统获取当前登录用户对象，更新对应字段后调用UserDao.update()方法将变更写入users表。其中昵称为可选更新项，传入null或空字符串时保持原值不变。')
     
@@ -449,25 +630,29 @@ def main():
     
     # ----- 5.4 答题练习模块 -----
     add_heading(doc, '5.4 答题练习模块', level=2)
-    add_body_paragraph(doc, '答题练习模块是系统的核心业务模块，提供随机练习、错题重做和按题型练习三种练习模式。该模块通过QuizService业务服务类协调QuestionDao、AnswerRecordDao、WrongQuestionDao、ReviewReminderDao等多个数据访问类完成完整的答题流程。判分逻辑采用策略模式，通过GradingStrategyFactory根据题型动态获取对应的GradingStrategy实现类。每道题作答完毕后系统自动保存答题记录到answer_records表、更新错题本状态、创建艾宾浩斯复习提醒，并实时更新当日计划进度。该模块涉及的数据表包括questions表、answer_records表、wrong_questions表、review_reminders表和daily_plans表。')
+    add_body_paragraph(doc, '答题练习模块是系统的核心业务模块，提供随机练习、错题重做、按题型练习和艾宾浩斯复习四种练习模式。该模块通过QuizService业务服务类协调QuestionDao、AnswerRecordDao、WrongQuestionDao、ReviewReminderDao、StudySessionDao、DailyPlanDao等多个数据访问类完成完整的答题流程。判分逻辑采用策略模式，通过GradingStrategyFactory根据题型动态获取对应的GradingStrategy实现类。每道题作答完毕后，系统在同一数据库事务中保存答题记录到answer_records表、以原子UPSERT更新错题本状态、调用ReviewService幂等排期艾宾浩斯复习提醒，三者要么全部落库要么全部回滚；练习结束后写入study_sessions学习会话（修复了旧版本该表从不写入、统计面板今日时长恒为0的问题），并以SQL原子自增更新当日计划进度。该模块涉及的数据表包括questions表、answer_records表、wrong_questions表、review_reminders表、study_sessions表和daily_plans表。')
     add_body_paragraph(doc, '下面对其功能进行说明：')
     
     add_body_paragraph(doc, '1、随机练习功能：用户指定科目和题目数量后，通过QuestionDao.findRandom()方法从questions表中随机抽取指定数量的题目。进入逐题作答循环，每道题显示题目内容后等待用户输入答案，同时使用System.currentTimeMillis()记录答题用时。')
     
-    add_body_paragraph(doc, '2、错题重做功能：通过WrongQuestionDao.findUnresolved()获取当前用户所有未掌握的错题，取前N条对应的题目进入作答流程。若没有未掌握的错题则提示"太棒了！没有未掌握的错题"。')
+    add_body_paragraph(doc, '2、错题重做功能：通过WrongQuestionDao.findUnresolved(limit)在SQL层限量获取当前用户未掌握的错题，再调用QuestionDao.findByIds()以单条IN(...)批量查询取回题目详情，消除旧版本逐题findById()的N+1查询问题。若没有未掌握的错题则提示"太棒了！没有未掌握的错题"。')
     
     add_body_paragraph(doc, '3、按题型练习功能：让用户选择题型（选择题/判断题/填空题），通过QuestionDao.findByType()获取指定科目下该题型的所有题目，截取前N条进入作答流程。')
     
-    add_body_paragraph(doc, '4、策略模式判分功能：每道题作答后，通过GradingStrategyFactory.getStrategy(typeCode)获取对应的判分策略。选择题使用ChoiceGrading进行大小写不敏感的字母比较；判断题使用TrueFalseGrading进行T/F匹配；填空题使用FillBlankGrading进行文本比对（支持多空JSON解析）。判分结果以布尔值返回。')
+    add_body_paragraph(doc, '4、策略模式判分功能：每道题作答后，通过GradingStrategyFactory.getStrategy(typeCode)获取对应的判分策略。选择题使用ChoiceGrading进行大小写不敏感的字母比较；判断题使用TrueFalseGrading进行T/F匹配；填空题使用FillBlankGrading基于自研JsonUtil解析多空答案——正确处理值中含逗号/冒号、转义引号等边界场景（旧实现按逗号裸拆JSON会误判），并支持以"/"分隔的等价答案（如"rains / should rain"任一匹配即判对）。判分结果以布尔值返回。')
     
-    add_body_paragraph(doc, '5、答题记录保存功能：每道题作答完毕后创建AnswerRecord对象（包含用户ID、题目ID、用户答案、是否正确、用时毫秒数），调用AnswerRecordDao.insert()写入answer_records表。这些记录是学习统计和错题追踪的数据基础。')
+    add_body_paragraph(doc, '5、答题记录保存功能：每道题作答完毕后，persistAnswer()方法在DbUtil.executeInTransaction()开启的单个事务内完成三件事：创建AnswerRecord对象（用户ID、题目ID、用户答案、是否正确、用时毫秒数）写入answer_records表；联动更新错题本；调用ReviewService.scheduleAfterPractice()排期复习提醒。事务保证了"有答题记录必有对应错题/复习状态"的一致性，中途异常整体回滚。这些记录是学习统计和错题追踪的数据基础。')
     
-    add_body_paragraph(doc, '6、错题本联动功能：答对时调用WrongQuestionDao.improveMastery()提升该题的掌握程度；答错时调用WrongQuestionDao.addOrUpdate()增加错误次数或新增错题记录。这确保了错题本的实时更新。')
+    add_body_paragraph(doc, '6、错题本联动功能：答对时调用WrongQuestionDao.improveMastery()提升该题的掌握程度；答错时调用WrongQuestionDao.addOrUpdate()——该方法使用SQLite原生"INSERT ... ON CONFLICT(user_id,question_id) DO UPDATE"原子UPSERT，一条SQL完成"不存在则插入、存在则错次加1且掌握度降级"，消除了旧版本"先SELECT再INSERT/UPDATE"的TOCTOU竞态（并发下会因UNIQUE冲突抛异常或产生重复行）。')
     
-    add_body_paragraph(doc, '7、复习提醒创建功能：每道题作答后调用createReviewReminder()方法，以明天为首次复习日期、第1轮复习阶段创建ReviewReminder记录写入review_reminders表。后续复习完成后会自动推进到下一轮。')
+    add_body_paragraph(doc, '7、复习提醒排期功能：每道题作答后调用ReviewService.scheduleAfterPractice()：答对时通过insertPendingIfAbsent()（INSERT OR IGNORE，配合部分唯一索引uk_review_pending）幂等创建"明天、第1阶段"的待复习提醒，同题重复作答不会刷出多条记录；答错时除加入错题本外，还会将该题已有的待复习提醒重置回第1阶段（resetPendingByUserAndQuestion），从次日重新开始记忆周期。复习模式下的阶段推进由ReviewService.completeReview()完成，详见5.8节。')
     
-    add_body_paragraph(doc, '8、本轮统计展示功能：所有题目作答完毕后，汇总显示总题数、正确数、正确率、总用时和平均每题用时五项统计数据。同时调用updateDailyPlanProgress()更新当日计划的实际完成数。')
+    add_body_paragraph(doc, '8、本轮统计展示功能：所有题目作答完毕后，汇总显示总题数、正确数、正确率、总用时和平均每题用时五项统计数据。同时调用DailyPlanDao.increaseActualCount()以"UPDATE ... SET actual_count = actual_count + ?"的SQL原子自增更新当日计划进度（替代旧版本读-改-写的竞态写法），达标时自动置is_completed=1。')
     
+    add_body_paragraph(doc, '9、艾宾浩斯复习模式功能：startReview(count)方法从ReviewService.findDue()取出已到期（review_date<=今天）的待复习提醒，批量加载对应题目进入作答流程。每题作答后调用ReviewService.completeReview()：答对则标记当前提醒已复习并按下一阶段间隔（2/4/7/15/30/90天）排期新提醒；答错则重置回第1阶段次日复习；完成第7阶段后不再排期，该题记忆周期结束。整个推进过程在事务内完成，保证提醒状态与答题记录一致。')
+
+    add_body_paragraph(doc, '10、学习会话记录功能：每轮练习开始时向study_sessions表插入会话记录（用户ID、科目ID、开始时间），结束时回写结束时间、累计时长毫秒数与完成题数。学习统计模块的"今日时长"即从该表按日聚合，修复了旧版本只建表不写入导致时长恒为0的缺陷。输入流意外结束（EOF）时练习循环立即中断并正常收尾会话，不会空转。')
+
     add_body_paragraph(doc, '核心代码展示：')
     add_body_paragraph(doc, '业务逻辑层（QuizService.java）：', bold=True, first_line_indent=False)
     add_code_block(doc, read_source('service/QuizService.java'))
@@ -483,13 +668,13 @@ def main():
     add_body_paragraph(doc, '错题本模块负责自动收集和管理用户答错的题目，是系统智能复习体系的重要组成部分。该模块通过WrongBookService业务服务类和WrongQuestionDao数据访问类协同工作。每当用户在答题练习中答错一道题，系统会自动将该题加入错题本或增加错误次数；答对错题时则提升掌握程度。掌握程度分为四个等级：未掌握(0)、部分掌握(1)、基本掌握(2)、已掌握(3)，直观反映用户对每道错题的熟悉程度。该模块涉及的数据表为wrong_questions表和questions表（联查获取题目详情）。')
     add_body_paragraph(doc, '下面对其功能进行说明：')
     
-    add_body_paragraph(doc, '1、查看全部错题功能：通过WrongQuestionDao.findByUserId()获取当前用户的所有错题记录，然后对每条记录调用QuestionDao.findById()获取题目详情。输出时显示序号、题型、错误次数、掌握程度标识（❌/🔶/🔷/✅）和题目内容摘要（截取前50个字符）。若错题本为空则显示鼓励信息。')
+    add_body_paragraph(doc, '1、查看全部错题功能：通过WrongQuestionDao.findByUserId()获取当前用户的所有错题记录，然后收集全部questionId调用QuestionDao.findByIds()以单条IN(...)查询批量取回题目详情，构建Map后逐条组装展示——将旧版本"每条错题一次findById"的N+1查询（100条错题101次SQL）优化为固定2次SQL。输出时显示序号、题型、错误次数、掌握程度标识（❌/🔶/🔷/✅）和题目内容摘要（截取前50个字符）。若错题本为空则显示鼓励信息。')
     
     add_body_paragraph(doc, '2、查看未掌握错题功能：通过WrongQuestionDao.findUnresolved()获取掌握程度低于3的错题。首先输出错题总数、未掌握数和已掌握数的概览信息，然后逐条列出未掌握错题的详细信息。若所有错题都已掌握则显示祝贺信息。')
     
-    add_body_paragraph(doc, '3、错题统计摘要功能：分别统计当前用户的错题总数、未掌握数和已掌握数，计算并显示掌握率百分比。该功能为用户提供了错题管理的宏观视角，帮助用户评估自己的薄弱环节改善情况。')
+    add_body_paragraph(doc, '3、错题统计摘要功能：通过WrongQuestionDao.summary()以单条"SELECT COUNT(*), SUM(CASE WHEN mastery_level<3 THEN 1 ELSE 0 END)"聚合SQL同时取回错题总数与未掌握数（替代旧版本拉全量记录到内存逐条计数），计算并显示掌握率百分比。该功能为用户提供了错题管理的宏观视角，帮助用户评估自己的薄弱环节改善情况。')
     
-    add_body_paragraph(doc, '4、错题本自动更新机制：该机制嵌入在QuizService的答题流程中。答错时调用WrongQuestionDao.addOrUpdate()，若该题已在错题本中则wrong_count加1且mastery_level降一级（最低为0），若不在则新增记录（wrong_count=1, mastery_level=0）。答对时调用WrongQuestionDao.improveMastery()，mastery_level升一级（最高为3），当mastery_level达到3时记录resolvedAt时间戳。')
+    add_body_paragraph(doc, '4、错题本自动更新机制：该机制嵌入在QuizService的答题事务中。答错时调用WrongQuestionDao.addOrUpdate()，以SQLite原生UPSERT（ON CONFLICT(user_id,question_id) DO UPDATE SET wrong_count=wrong_count+1, mastery_level=MAX(0,mastery_level-1)）单语句原子完成"新增或累计"，并发场景下不会产生重复行或UNIQUE冲突异常（集成测试以8线程×5次并发写验证）。答对时调用WrongQuestionDao.improveMastery()，mastery_level升一级（最高为3），达到3时记录resolvedAt时间戳。')
     
     add_body_paragraph(doc, '核心代码展示：')
     add_body_paragraph(doc, '业务逻辑层（WrongBookService.java）：', bold=True, first_line_indent=False)
@@ -499,19 +684,21 @@ def main():
     
     # ----- 5.6 每日计划模块 -----
     add_heading(doc, '5.6 每日计划模块', level=2)
-    add_body_paragraph(doc, '每日计划模块为用户提供学习目标制定和进度追踪功能，帮助考生养成规律学习的习惯。该模块通过PlanService业务服务类和DailyPlanDao、AnswerRecordDao数据访问类协同工作。用户可以每天创建学习计划，设定目标题数和备注说明。系统自动统计当日实际答题数量和正确数量，以可视化进度条展示完成进度。此外还支持查看最近N天的计划历史和连续打卡天数统计，激励用户保持学习连续性。该模块涉及的数据表为daily_plans表和answer_records表。')
+    add_body_paragraph(doc, '每日计划模块为用户提供学习目标制定和进度追踪功能，帮助考生养成规律学习的习惯。该模块通过PlanService业务服务类和DailyPlanDao、AnswerRecordDao数据访问类协同工作。用户可以每天创建学习计划，设定目标题数和备注说明。系统自动统计当日实际答题数量和正确数量，以可视化进度条展示完成进度。此外还支持查看最近N天的计划历史、真实语义的连续打卡天数与近30天完成天数两项独立统计，激励用户保持学习连续性。该模块涉及的数据表为daily_plans表和answer_records表。')
     add_body_paragraph(doc, '下面对其功能进行说明：')
     
     add_body_paragraph(doc, '1、创建今日计划功能：获取当前用户ID和当天日期，创建DailyPlan对象（包含userId、planDate、targetCount），可选设置subjectId和note字段。调用DailyPlanDao.insert()写入daily_plans表。创建成功后控制台提示目标题数。')
     
-    add_body_paragraph(doc, '2、查看今日计划功能：通过DailyPlanDao.findToday()获取当天的所有计划记录。同时调用AnswerRecordDao.countToday()和countCorrectToday()获取今日实际答题数和正确数。以ASCII进度条（█░）可视化展示完成百分比，当实际完成数达到或超过目标时显示庆祝信息。底部还显示今日答题总数、正确数和正确率，以及近30天完成天数统计。')
+    add_body_paragraph(doc, '2、查看今日计划功能：通过DailyPlanDao.findToday()获取当天的所有计划记录。调用AnswerRecordDao.todayStats()以单条聚合SQL同时取回今日答题数与正确数（替代旧版本两次独立COUNT查询）。以ASCII进度条（█░）可视化展示完成百分比，当实际完成数达到或超过目标时显示庆祝信息。底部显示今日答题总数、正确数和正确率，并分别展示"连续打卡N天"与"近30天完成M天"两项指标。')
     
     add_body_paragraph(doc, '3、查看近期计划功能：通过DailyPlanDao.findRecent()获取最近N天的计划记录，以列表形式展示每天的日期、目标题数、完成题数和进度条。已完成的天用✅标记，未完成用⬜标记，一目了然。')
     
     add_body_paragraph(doc, '4、快速打卡功能：提供简化的计划创建流程，用户只需输入目标题数和可选备注即可快速创建今日计划，适合日常高频使用场景。')
     
-    add_body_paragraph(doc, '5、进度自动更新机制：在QuizService的答题流程结束后，调用updateDailyPlanProgress()方法遍历当天的所有计划记录，将本次答题数量累加到actualCount字段。这确保了计划进度与实际答题行为的实时同步。')
+    add_body_paragraph(doc, '5、进度自动更新机制：在QuizService的答题流程结束后，调用DailyPlanDao.increaseActualCount()以SQL原子自增（actual_count=actual_count+?）累加当日计划的完成数，达到目标时同步置is_completed=1，避免了读-改-写竞态，确保计划进度与实际答题行为实时同步。')
     
+    add_body_paragraph(doc, '6、连续打卡计算功能：DailyPlanDao.countStreak()先用单条SQL取回近一年内所有is_completed=1的计划日期（findCompletedDates），再在内存中从今日（今日未完成则从昨日，避免"今天还没打卡就清零"的误判）向前逐日回溯：日期连续则计数加1，遇到断档立即停止。修复了旧版本直接把"近30天完成天数"当作"连续打卡天数"展示的语义错误——两者现在由countStreak()与countCompletedDays()分别计算、独立展示。')
+
     add_body_paragraph(doc, '核心代码展示：')
     add_body_paragraph(doc, '业务逻辑层（PlanService.java）：', bold=True, first_line_indent=False)
     add_code_block(doc, read_source('service/PlanService.java'))
@@ -523,9 +710,9 @@ def main():
     add_body_paragraph(doc, '学习统计模块为用户提供全方位的学习数据分析功能，帮助考生量化学习效果、发现薄弱环节。该模块通过StatisticsService业务服务类聚合AnswerRecordDao、StudySessionDao、WrongQuestionDao、DailyPlanDao等多个数据源的信息，并以ASCII图表的形式在控制台呈现。此外还支持将各科统计数据导出为CSV文件，方便用户在Excel等工具中进行更深入的分析。该模块涉及的数据表包括answer_records表、study_sessions表、wrong_questions表、daily_plans表和subjects表。')
     add_body_paragraph(doc, '下面对其功能进行说明：')
     
-    add_body_paragraph(doc, '1、综合统计面板功能：showDashboard()方法是统计模块的核心入口，它依次展示五个维度的统计数据。总体数据维度：统计用户的总答题数、总正确数和总正确率。今日数据维度：统计当天的答题数、正确数和学习时长（从study_sessions表汇总durationMs转换为分钟）。各科正确率维度：遍历用户所有科目，分别计算每个科目的答题数和正确率，以ASCII柱状图（█░）直观对比各科表现。错题数据维度：显示错题总数和未掌握数。打卡数据维度：显示近30天的计划完成天数。')
+    add_body_paragraph(doc, '1、综合统计面板功能：showDashboard()方法是统计模块的核心入口，依次展示六个维度的统计数据。总体数据维度：总答题数、总正确数和总正确率。今日数据维度：todayStats()单条聚合SQL取回当天答题数与正确数，学习时长从study_sessions表按日SUM(duration_ms)换算为分钟（答题流程现已真实写入会话记录）。各科正确率维度：AnswerRecordDao.statsBySubjects()以单条GROUP BY聚合取回全部科目的答题数/正确数，QuestionDao.countBySubjects()以单条GROUP BY取回各科题库量，两条SQL替代旧版本"每科目两次查询"的N+1模式，以ASCII柱状图（█░）对比各科表现。错题数据维度：summary()单条SQL显示错题总数和未掌握数。复习数据维度：显示待复习总数与今日到期数。打卡数据维度：分别显示真实连续打卡天数与近30天完成天数。')
     
-    add_body_paragraph(doc, '2、导出学习报告功能：exportReport()方法汇总各科的总题数、正确数和正确率数据，构建表头和数据行列表，调用FileExportUtil.exportCsv()方法生成带BOM头的UTF-8编码CSV文件。文件名包含"学习统计"前缀和时间戳后缀，保存在exports目录下。CSV字段自动处理逗号和引号的转义，确保Excel打开时的兼容性。')
+    add_body_paragraph(doc, '2、导出学习报告功能：exportReport()方法汇总各科的总题数、正确数和正确率数据，调用FileExportUtil.exportCsv()生成带BOM头的UTF-8编码CSV文件（BOM保证Excel正确识别中文）。文件名前缀经白名单净化（仅保留中英文、数字、下划线、连字符，去除路径分隔符与前导点号，防路径穿越），拼接时间戳后缀保存在exports目录下。CSV字段自动处理逗号和引号转义；对以=、+、-、@、制表符、回车开头的单元格统一加单引号前缀中和，防止CSV公式注入（恶意题目内容导出后在Excel中被当作公式执行）。')
     
     add_body_paragraph(doc, '3、进度条渲染功能：renderBar()私有方法根据百分比值和宽度参数生成ASCII进度条字符串。filled部分用█字符填充，empty部分用░字符填充，直观展示比例关系。该方法被综合面板中的各科正确率展示所调用。')
     
@@ -539,20 +726,26 @@ def main():
     
     # ----- 5.8 复习提醒模块 -----
     add_heading(doc, '5.8 复习提醒模块', level=2)
-    add_body_paragraph(doc, '复习提醒模块基于艾宾浩斯遗忘曲线理论，为用户提供科学的复习节奏指导。该模块通过ReviewReminderThread多线程类和ReviewReminderDao数据访问类协同工作。艾宾浩斯遗忘曲线定义了7个复习周期：1天、2天、4天、7天、15天、30天、90天，系统在每个周期到期时自动提醒用户复习对应题目。提醒功能使用ScheduledExecutorService以守护线程方式每5分钟检查一次到期的复习任务，不阻塞主线程也不阻止程序正常退出。该模块涉及的数据表为review_reminders表。')
+    add_body_paragraph(doc, '复习提醒模块基于艾宾浩斯遗忘曲线理论，为用户提供科学的复习节奏指导，实现了"排期→提醒→复习→阶段推进/重置→周期结束"的完整闭环。该模块由ReviewService业务服务类（承载排期与阶段推进逻辑）、ReviewReminderThread多线程类（后台定时提醒）和ReviewReminderDao数据访问类协同工作。艾宾浩斯遗忘曲线定义了7个复习周期：1天、2天、4天、7天、15天、30天、90天。旧版本只创建第1阶段提醒、从不推进阶段，本版通过completeReview()补齐了后续6个阶段的推进与答错重置逻辑。提醒功能使用ScheduledExecutorService以守护线程方式每5分钟检查一次到期任务，不阻塞主线程也不阻止程序正常退出。数据库层面以部分唯一索引uk_review_pending（WHERE is_reviewed=0）保证同一用户同一题目至多一条待复习提醒。该模块涉及的数据表为review_reminders表。')
     add_body_paragraph(doc, '下面对其功能进行说明：')
     
-    add_body_paragraph(doc, '1、定时检查功能：startScheduled()方法创建一个单线程的ScheduledExecutorService，以5分钟为固定间隔调度checkAndNotify()方法。线程设置为daemon守护线程，确保当主程序退出时后台线程自动终止，不会导致JVM挂起。线程命名为"ReviewReminder-Thread"便于调试识别。')
+    add_body_paragraph(doc, '1、定时检查功能：startScheduled()方法创建单线程ScheduledExecutorService，以5分钟固定间隔调度safeCheck()包装的检查任务。线程工厂将线程设置为daemon守护线程并命名，确保主程序退出时后台线程自动终止。running状态用AtomicBoolean管理，stop()幂等；safeCheck()捕获所有异常防止单次失败导致调度中断（周期任务一旦抛异常会静默取消后续执行）。后台线程与主线程的控制台输出通过ConsoleUtil.OUTPUT_LOCK同步，并以"当天+题目集合"指纹去重，同一天内相同提醒不重复刷屏。切换账号时主流程检测userId变化并重启提醒线程。')
     
-    add_body_paragraph(doc, '2、到期提醒通知功能：checkAndNotify()方法通过ReviewReminderDao.findDueToday()查询当前用户当天到期的复习提醒记录。若有到期记录则在控制台输出警告级别的提醒信息，逐条列出题目ID、当前复习轮次和对应的间隔天数。该方法内部捕获所有异常，防止单次查询失败导致定时任务中断。')
+    add_body_paragraph(doc, '2、到期提醒通知功能：checkAndNotify()方法查询当前用户已到期（review_date<=今天）的待复习提醒。若有到期记录则在OUTPUT_LOCK内一次性输出完整提醒块，逐条列出题目、当前复习轮次和间隔天数，并提示进入复习模式。每日首次检查时顺带执行维护任务：调用ReviewService.purgeReviewed()清理90天前的已复习历史记录，防止review_reminders表无限膨胀。')
     
     add_body_paragraph(doc, '3、停止定时检查功能：stop()方法先将running标志置为false阻止后续检查，然后优雅关闭ScheduledExecutorService。先尝试awaitTermination等待3秒让正在执行的任务完成，超时则强制shutdownNow()。若等待过程中被中断也执行强制关闭并恢复中断标志。')
     
     add_body_paragraph(doc, '4、手动触发检查功能：manualCheck()方法允许用户在不等待定时周期的情况下主动触发一次到期检查，适用于用户刚启动系统时希望立即获知待复习任务的场景。')
     
-    add_body_paragraph(doc, '5、复习提醒创建机制：在QuizService的答题流程中，每道题作答完毕后调用createReviewReminder()方法。该方法以明天为首次复习日期、第1轮复习阶段创建ReviewReminder记录。ReviewReminder类的getIntervalDays()静态方法定义了7个阶段对应的天数间隔，供提醒展示和后续轮次计算使用。MAX_STAGE常量定义为7，表示完成第7轮复习后不再创建新的提醒。')
+    add_body_paragraph(doc, '5、幂等排期机制：ReviewService.scheduleAfterPractice()在每题作答后被调用。insertPendingIfAbsent()使用INSERT OR IGNORE写入"明天、第1阶段"的待复习提醒，配合部分唯一索引，同题重复练习不会累积多条待复习记录；练习中答错还会将该题待复习提醒重置回第1阶段。ReviewReminder.getIntervalDays()静态方法定义7个阶段的天数间隔（1/2/4/7/15/30/90），MAX_STAGE=7。')
     
+    add_body_paragraph(doc, '6、阶段推进与重置机制：ReviewService.completeReview(reminder, correct)在复习模式每题作答后调用，于单个事务内完成：先markReviewed()标记当前提醒已完成；答对且未到第7阶段时，按下一阶段间隔计算新复习日期并insertPendingIfAbsent()排期，随后回读持久化记录返回（INSERT OR IGNORE不返回自增主键，必须回读以获得真实reminderId供后续阶段操作）；答错时resetPendingByUserAndQuestion()将该题重置回第1阶段、次日复习；完成第7阶段后不再排期，记忆周期结束。集成测试验证了从第1阶段一路答对推进至第7阶段、以及中途答错重置的完整路径。')
+
+    add_body_paragraph(doc, '7、历史清理机制：purgeReviewed(userId, keepDays)删除指定天数之前的已复习记录（默认保留90天），由后台线程每日执行一次，也可手动触发；待复习记录不受影响。')
+
     add_body_paragraph(doc, '核心代码展示：')
+    add_body_paragraph(doc, '复习业务服务（ReviewService.java）：', bold=True, first_line_indent=False)
+    add_code_block(doc, read_source('service/ReviewService.java'))
     add_body_paragraph(doc, '复习提醒线程（ReviewReminderThread.java）：', bold=True, first_line_indent=False)
     add_code_block(doc, read_source('thread/ReviewReminderThread.java'))
     
@@ -576,7 +769,7 @@ def main():
     users_rows = [
         ['user_id', 'INTEGER', 'PRIMARY KEY AUTOINCREMENT', '用户唯一标识'],
         ['username', 'VARCHAR(50)', 'NOT NULL UNIQUE', '登录用户名'],
-        ['password', 'VARCHAR(128)', 'NOT NULL', 'SHA-256哈希后的密码'],
+        ['password', 'VARCHAR(128)', 'NOT NULL', 'PBKDF2哈希（pbkdf2-sha256$迭代数$盐$哈希），兼容旧SHA-256格式'],
         ['nickname', 'VARCHAR(50)', 'NOT NULL', '用户昵称'],
         ['target_school', 'VARCHAR(100)', 'NULL', '目标报考院校'],
         ['target_major', 'VARCHAR(100)', 'NULL', '目标报考专业'],
@@ -728,30 +921,54 @@ def main():
     ]
     add_table_with_data(doc, ['字段名', '数据类型', '约束', '说明'], rr_rows)
     
+    add_heading(doc, '6.3 索引设计', level=2)
+    add_body_paragraph(doc, '除各表主键与UNIQUE约束自动创建的索引外，系统针对高频查询路径显式建立了以下索引。其中uk_review_pending为部分唯一索引（Partial Unique Index），仅对is_reviewed=0的行生效，从数据库层面保证"同一用户同一题目至多一条待复习提醒"，与INSERT OR IGNORE配合实现幂等排期；即使应用层出现并发竞态，数据库约束也能兜底防止重复。')
+    idx_rows = [
+        ['idx_questions_subject', 'questions(subject_id)', '普通索引', '按科目查询题目'],
+        ['idx_questions_type', 'questions(question_type)', '普通索引', '按题型练习筛选'],
+        ['idx_questions_kp', 'questions(kp_id)', '普通索引', '按知识点关联查询'],
+        ['idx_answer_records_user', 'answer_records(user_id)', '普通索引', '用户答题记录查询'],
+        ['idx_answer_records_question', 'answer_records(question_id)', '普通索引', '按题目聚合统计'],
+        ['idx_answer_records_user_time', 'answer_records(user_id, answered_at)', '复合索引(v2新增)', '今日答题统计高频路径'],
+        ['idx_wrong_questions_user', 'wrong_questions(user_id)', '普通索引', '错题本查询'],
+        ['idx_daily_plans_user_date', 'daily_plans(user_id, plan_date)', '复合索引', '当日计划与打卡回溯'],
+        ['idx_study_sessions_user', 'study_sessions(user_id)', '普通索引', '学习时长统计'],
+        ['idx_review_reminders_user_date', 'review_reminders(user_id, review_date)', '复合索引', '到期提醒扫描'],
+        ['uk_review_pending', 'review_reminders(user_id, question_id) WHERE is_reviewed=0', '部分唯一索引(v2新增)', '待复习提醒幂等兜底'],
+    ]
+    add_table_with_data(doc, ['索引名', '定义', '类型', '用途'], idx_rows)
+    
+    add_heading(doc, '6.4 版本迁移与运行参数', level=2)
+    add_body_paragraph(doc, '系统通过SQLite的PRAGMA user_version实现schema版本管理，当前目标版本为v2。DbUtil中定义BASELINE_VERSION=1（对应schema.sql基线建表脚本），MIGRATIONS数组按序存放各版本的增量迁移SQL，SCHEMA_VERSION=BASELINE_VERSION+迁移数量。启动时initDatabase()先执行幂等的建表脚本（全部IF NOT EXISTS），再将全新库标记为基线版本，随后migrate()按"当前版本→目标版本"逐步应用迁移：每一步在独立事务中执行SQL并写入新的user_version，中途失败只影响当前步骤，重启后可从断点继续。')
+    add_body_paragraph(doc, 'v1→v2迁移包含三条语句：清理历史遗留的重复待复习提醒（同用户同题保留reminder_id最小的一条）；创建部分唯一索引uk_review_pending；创建复合索引idx_answer_records_user_time。迁移脚本全部幂等（IF NOT EXISTS/条件DELETE），可重复执行；老版本mindflow.db文件首次用新版程序打开时自动补齐，无需手工操作，用户数据无损。schema.sql同步包含v2索引，保证全新安装与迁移升级两条路径得到完全一致的库结构。')
+    add_body_paragraph(doc, '连接层运行参数：journal_mode=WAL（写前日志模式，读写互不阻塞，配合后台提醒线程的并发访问）；busy_timeout=5000（遇到写锁竞争时等待5秒而非立即抛SQLITE_BUSY）；foreign_keys=ON（SQLite默认关闭外键 enforcement，显式开启后科目/题目删除的级联清理才真正生效）。进程内共享单一Connection，所有DAO操作与事务体持有DbUtil的公平ReentrantLock，保证SQLite单写者语义下的线程安全；事务通过ThreadLocal绑定连接，嵌套事务以SAVEPOINT实现，内层失败仅回滚内层。')
+    
     doc.add_page_break()
     
     # ========== CHAPTER 7: 系统安全设计 ==========
     add_heading(doc, '7 系统安全设计', level=1)
     
     add_heading(doc, '7.1 安全设计说明', level=2)
-    add_body_paragraph(doc, 'MindFlow考研备考复习系统虽然是一个控制台应用程序，但在安全设计方面仍然遵循了基本的安全原则，确保用户数据的安全性和系统的稳定运行。由于系统采用本地部署、嵌入式数据库的架构，不涉及网络通信和Web服务，因此安全设计的重点集中在数据存储安全和访问控制两个方面。')
-    add_body_paragraph(doc, '系统的安全威胁模型主要包括：未授权访问（他人使用同一设备访问其他用户数据）、密码泄露（明文存储或弱哈希导致密码被破解）、数据完整性破坏（恶意或意外修改数据库文件）以及注入攻击（SQL注入导致数据泄露或篡改）。针对这些威胁，系统在设计和实现层面采取了相应的防护措施。')
+    add_body_paragraph(doc, 'MindFlow考研备考复习系统虽然是一个控制台应用程序，但在安全设计方面遵循纵深防御原则，覆盖凭证安全、访问控制、注入防护、并发正确性与健壮性五个层面。由于系统采用本地部署、嵌入式数据库的架构，不涉及网络通信和Web服务，安全设计的重点是数据存储安全、多用户数据隔离与输入边界防护。')
+    add_body_paragraph(doc, '系统的安全威胁模型包括：密码泄露（明文存储或单轮快哈希可被离线暴力破解）、暴力破解与用户名枚举（反复尝试登录、通过错误提示差异探测账号是否存在）、时序侧信道（哈希比较耗时差异泄露信息）、越权访问（构造他人ID读取/删除其他用户数据，即IDOR）、SQL注入与LIKE通配符注入、CSV公式注入（导出的报表在Excel中执行恶意公式）、导出路径穿越（文件名中携带../写到目录之外）、并发数据竞争（错题本TOCTOU重复行、提醒表膨胀）、以及异常输入导致的崩溃或死循环（非法输入、输入流耗尽、锁泄漏导致进程无法退出）。针对这些威胁，系统采取了以下防护措施。')
     
     add_heading(doc, '7.2 安全设计方案', level=2)
     
-    add_body_paragraph(doc, '（1）密码安全：系统使用PasswordUtil工具类对用户密码进行SHA-256哈希处理后存储，数据库中不保存任何明文密码。登录验证时使用相同的哈希算法对用户输入的密码进行处理后与数据库中的哈希值进行比较。SHA-256是目前广泛使用的密码学安全哈希函数，具有抗碰撞和单向性特点，即使数据库文件被获取也无法直接还原用户密码。')
+    add_body_paragraph(doc, '（1）密码存储安全：PasswordUtil使用JDK内置的SecretKeyFactory实现PBKDF2WithHmacSHA256密钥派生算法，210000次迭代、16字节SecureRandom随机盐、256位派生密钥，存储格式为自描述的"pbkdf2-sha256$迭代次数$Base64盐$Base64哈希"。相比旧版本的单轮SHA-256，PBKDF2的高迭代成本使离线暴力破解的代价提高五个数量级；随机盐保证相同密码产生不同哈希，抵御彩虹表。版本号与迭代次数内嵌于存储格式，未来调整参数无需改表结构。对历史SHA-256格式（salt:hash）账号，verifyPassword()自动识别并按旧算法校验，登录成功后needsRehash()判定需要升级则立即以当前参数重哈希回写，实现无感透明迁移；低迭代次数的PBKDF2哈希同样触发升级。注册与改密入口执行密码强度策略：长度8-64位、必须同时包含字母与数字。密码输入使用System.console().readPassword()无回显读取，避免明文出现在终端回滚缓冲中。')
     
-    add_body_paragraph(doc, '（2）会话管理：系统采用内存级会话管理机制，currentUser字段保存在UserService的单例实例中。用户登出时立即将该字段置为null，清除会话上下文。所有需要身份验证的业务方法在执行前都会调用getCurrentUser()方法检查登录状态，未登录时抛出BusinessException异常阻止操作。这种设计确保了只有经过认证的用户才能访问系统功能。')
+    add_body_paragraph(doc, '（2）登录防护与会话管理：登录失败统一提示"用户名或密码错误"，不区分"用户不存在"与"密码错误"；对不存在的用户名也执行一次固定假哈希的完整校验流程，使两种失败路径耗时一致，配合MessageDigest.isEqual常量时间哈希比较，消除用户名枚举与时序侧信道。LoginAttemptGuard以ConcurrentHashMap按用户名（大小写归一化）记录失败：10分钟窗口内连续5次失败触发临时锁定，锁定时长指数退避（30s起，逐轮翻倍，上限900s），锁定期内即使密码正确也拒绝登录；成功登录清零计数。会话采用内存级管理，currentUser保存在UserService单例中，登出即置null；所有需鉴权的业务方法先经getCurrentUser()检查，未登录抛BusinessException。切换账号时后台提醒线程随userId变化重启，杜绝跨账号提醒串扰。')
     
-    add_body_paragraph(doc, '（3）输入校验：系统在多个入口处实施了严格的输入校验。用户注册时校验用户名和密码的最小长度；添加题目时校验难度范围（1-5）和答案格式；修改密码时校验新密码长度。所有校验失败均通过BusinessException异常反馈给用户，避免了非法数据进入系统。DAO层的SQL语句全部使用PreparedStatement参数化查询，从根本上防止了SQL注入攻击。')
+    add_body_paragraph(doc, '（3）输入校验与注入防护：注册校验用户名格式与密码强度；添加题目校验内容/选项/答案的长度与格式（选择题答案必须为A-D、判断题必须为T/F、填空题JSON答案入库前预解析校验合法性），难度自动钳制到1-5；修改密码校验强度策略。DAO层SQL全部使用PreparedStatement参数化查询，从根本上防止SQL注入；关键词搜索额外对LIKE通配符%、_及转义符\进行转义并配合ESCAPE子句，使通配符按字面字符匹配，防止"搜%匹配全库"式的LIKE注入与全表扫描。JSON解析由自研JsonUtil完成，正确处理引号内逗号/冒号与转义序列，畸形输入返回空结果而非抛异常。')
     
-    add_body_paragraph(doc, '（4）数据隔离：每个用户的数据通过user_id外键进行隔离。所有查询操作都会在WHERE子句中加入user_id条件，确保用户只能访问自己的数据。例如SubjectDao.findByUserId()、WrongQuestionDao.findByUserId()等方法都以userId作为必传参数。这种数据隔离机制即使在单用户控制台环境下也为未来可能的多用户扩展奠定了基础。')
+    add_body_paragraph(doc, '（4）数据隔离与越权防护：每个用户的数据通过user_id外键隔离，列表类查询一律以userId为必传参数。针对按ID直查的入口（如getSubject(subjectId)、删除题目），Service层先取回记录再校验其user_id归属是否等于当前登录用户，不匹配即抛业务异常——修复了旧版本仅凭ID即可读取/删除他人科目与题目的IDOR越权漏洞。删除科目/题目在事务内级联清理答题记录、错题、复习提醒等关联数据，配合foreign_keys=ON保证引用完整性。')
     
-    add_body_paragraph(doc, '（5）数据库文件安全：SQLite数据库文件存储在应用程序本地目录中，受操作系统文件权限保护。建议在生产部署时将数据库文件所在目录的权限设置为仅应用程序所有者可读写（chmod 600），防止其他系统用户直接读取数据库文件。同时，系统的关键操作（如删除科目、删除题目）都设置了二次确认机制，防止误操作导致数据丢失。')
+    add_body_paragraph(doc, '（5）并发与事务安全：主线程与后台提醒线程共享单一SQLite连接，所有数据库操作持有公平ReentrantLock串行化，符合SQLite单写者模型；事务以ThreadLocal绑定连接、SAVEPOINT支持嵌套，答题记录/错题本/复习排期在同一事务内原子提交。错题本写入使用原生UPSERT单语句原子完成，消除TOCTOU竞态；待复习提醒由部分唯一索引兜底幂等；计划进度用SQL原子自增替代读-改-写。程序退出路径（正常退出、致命异常、JVM shutdown hook）统一走shutdown()释放连接与锁——锁释放置于finally块，确保任何路径都不会泄漏锁许可导致退出钩子永久阻塞。输入流耗尽（EOF）由EndOfInputException统一处理并优雅退出，杜绝空转死循环。')
     
-    add_body_paragraph(doc, '（6）异常处理安全：系统定义了BusinessException、DataNotFoundException、DuplicateException三种业务异常类，所有异常信息都经过精心设计，不泄露系统内部实现细节（如SQL语句、表结构、堆栈信息等）。控制台输出的错误消息仅包含用户可理解的业务层面描述，避免了信息泄露风险。')
+    add_body_paragraph(doc, '（6）异常处理与信息隔离：异常体系包含BusinessException（业务错误基类）、DataNotFoundException、DuplicateException、DataAccessException（数据访问错误）、AccountLockedException（账号锁定，携带剩余秒数）、EndOfInputException（输入流结束）。DAO层将SQLException统一转译为DataAccessException：面向用户的提示只含操作语义（如"查询失败，请稍后重试"），SQL语句与底层错误细节仅写入日志（自研LogUtil，纯JDK实现），完整堆栈保留供排查，杜绝向控制台泄漏表结构与实现细节。全链路无空catch块：后台周期任务以safeCheck包装捕获并记录异常，防止调度静默中断；菜单输入错误就地提示重试，不中断会话。')
     
-    add_body_paragraph(doc, '（7）线程安全：ReviewReminderThread使用了volatile关键字修饰running标志变量，确保多线程环境下的可见性。ScheduledExecutorService本身是线程安全的，checkAndNotify()方法内部的数据库操作通过独立的Connection实例执行，避免了共享连接的并发问题。守护线程的设置确保了后台任务不会阻止JVM正常退出，避免了因线程泄漏导致的资源安全问题。')
+    add_body_paragraph(doc, '（7）导出与文件安全：CSV导出对以=、+、-、@、制表符、回车开头的单元格加单引号前缀中和，防止题目内容中携带的公式在Excel打开时被执行（CSV公式注入）；文件名前缀经白名单正则净化（仅保留中英文、数字、下划线、连字符），去除路径分隔符与前导点号并限长，杜绝../路径穿越写出exports目录；输出统一UTF-8带BOM，兼顾Excel中文兼容。导出目录不存在时自动创建，写文件使用try-with-resources确保句柄释放。')
+    
+    add_body_paragraph(doc, '（8）线程与退出安全：ReviewReminderThread以AtomicBoolean管理运行状态，stop()幂等；ScheduledExecutorService采用daemon线程工厂，后台任务不阻止JVM退出；停止时先shutdown()等待3秒再shutdownNow()兜底，中断时恢复中断标志。后台与主线程的控制台输出经OUTPUT_LOCK同步成块打印，避免逐行交错；同日同内容提醒以指纹去重。数据库文件受操作系统权限保护，部署时建议将mindflow.db及WAL侧车文件权限设为仅所有者可读写（chmod 600）；删除科目、删除题目等破坏性操作均设二次确认，防止误操作。')
     
     # ========== SAVE ==========
     print("Saving document...")
