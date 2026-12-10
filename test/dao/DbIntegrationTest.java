@@ -26,14 +26,15 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * 数据访问层集成测试（使用临时 SQLite 库，不污染 mindflow.db）
  *
- * <p>覆盖本轮修复的关键行为：
+ * <p>覆盖的关键行为：
  * <ul>
  *   <li>共享连接 + 事务原子性（含嵌套 savepoint 回滚）</li>
  *   <li>错题本 UPSERT 的原子性（TOCTOU 修复，重复写入不产生重复行）</li>
- *   <li>艾宾浩斯复习阶段推进闭环（旧实现永远停在第 1 阶段）</li>
- *   <li>连续打卡天数的真实语义</li>
+ *   <li>错题掌握状态流转：标记已掌握后移出待重做，再次答错重新计入</li>
+ *   <li>连续打卡天数的真实语义（DAO 层能力，当前菜单未开放入口）</li>
  *   <li>批量查询（消除 N+1）与 LIKE 通配符转义</li>
- *   <li>schema 版本迁移</li>
+ *   <li>schema 版本迁移到最新，以及已下线子系统的遗留表被清理</li>
+ *   <li>shutdown() 幂等与关闭后自动重连</li>
  * </ul>
  */
 class DbIntegrationTest {
