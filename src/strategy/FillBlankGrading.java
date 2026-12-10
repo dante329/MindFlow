@@ -5,7 +5,9 @@ import util.JsonUtil;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * 填空题判分策略
@@ -22,15 +24,17 @@ import java.util.Map;
  * 答案里含逗号（如 {@code {"1":"A,B"}）、含冒号（如 {@code {"1":"f(x):x>0"}）
  * 或含转义引号时会被错误拆分导致判分失败。
  *
- * <p>多空答案同时支持「/」分隔的等价答案（如 {@code rains / should rain}），
- * 与示例题库中已有的写法保持一致。
+ * <p>同一空用「/」或「／」分隔的等价答案任选一个即可；
+ * {@code (should) start} 同时接受 {@code start} 和 {@code should start}。
+ * 多个空仍需逐空填写。
  */
 public class FillBlankGrading implements GradingStrategy {
 
     /** 多空答案的分隔符（用户输入） */
-    private static final String BLANK_SEPARATOR = ";";
+    private static final String BLANK_SEPARATOR = "[;；]";
     /** 同一空的多个等价答案分隔符 */
-    private static final String ALTERNATIVE_SEPARATOR = "/";
+    private static final String ALTERNATIVE_SEPARATOR = "[/／]";
+    private static final Pattern OPTIONAL_SHOULD = Pattern.compile("(?i)[(（]\\s*should\\s*[)）]\\s*");
 
     @Override
     public boolean grade(Question question, String userAnswer) {
@@ -64,11 +68,11 @@ public class FillBlankGrading implements GradingStrategy {
     public String getCorrectAnswerDisplay(Question question) {
         Map<String, String> answers = JsonUtil.parseFlatObject(question.getAnswer());
         if (answers.isEmpty()) {
-            return "正确答案: " + question.getAnswer();
+            return "正确答案: " + displayAlternatives(question.getAnswer());
         }
         StringBuilder sb = new StringBuilder("正确答案:\n");
         for (String key : orderedKeys(answers)) {
-            sb.append("  第").append(key).append("空: ").append(answers.get(key)).append("\n");
+            sb.append("  第").append(key).append("空: ").append(displayAlternatives(answers.get(key))).append("\n");
         }
         return sb.toString().trim();
     }
@@ -82,7 +86,7 @@ public class FillBlankGrading implements GradingStrategy {
 
     /**
      * 判断用户答案是否命中标准答案（或其任一等价写法）。
-     * 规则：去首尾空白、忽略大小写；标准答案用 "/" 分隔多种可接受写法。
+     * 忽略大小写和多余空白；同一空的任意等价答案均可命中。
      */
     private boolean matchesAny(String correctAnswer, String userAnswer) {
         if (correctAnswer == null || userAnswer == null) {
@@ -92,7 +96,10 @@ public class FillBlankGrading implements GradingStrategy {
         if (user.isEmpty()) {
             return false;
         }
-        for (String alternative : correctAnswer.split(ALTERNATIVE_SEPARATOR)) {
+        if (normalize(correctAnswer).equals(user)) {
+            return true;
+        }
+        for (String alternative : alternatives(correctAnswer)) {
             String candidate = normalize(alternative);
             if (!candidate.isEmpty() && candidate.equals(user)) {
                 return true;
@@ -102,7 +109,28 @@ public class FillBlankGrading implements GradingStrategy {
     }
 
     private String normalize(String text) {
-        return text == null ? "" : text.trim().toLowerCase();
+        return text == null ? "" : text.replaceAll("[\\s\\p{Zs}]+", " ").trim().toLowerCase(Locale.ROOT);
+    }
+
+    private List<String> alternatives(String answer) {
+        List<String> alternatives = new ArrayList<>();
+        if (answer == null) {
+            return alternatives;
+        }
+        for (String alternative : answer.split(ALTERNATIVE_SEPARATOR)) {
+            if (OPTIONAL_SHOULD.matcher(alternative).find()) {
+                alternatives.add(OPTIONAL_SHOULD.matcher(alternative).replaceAll("").trim());
+                alternatives.add(OPTIONAL_SHOULD.matcher(alternative).replaceAll("should ").trim());
+            } else if (!alternative.isBlank()) {
+                alternatives.add(alternative.trim());
+            }
+        }
+        return alternatives;
+    }
+
+    private String displayAlternatives(String answer) {
+        List<String> alternatives = alternatives(answer);
+        return String.join(" / ", alternatives) + (alternatives.size() > 1 ? "（任选一个）" : "");
     }
 
     /**

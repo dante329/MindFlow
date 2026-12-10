@@ -100,9 +100,12 @@ public class QuestionService {
     }
 
     /**
-     * 交互式添加题目
+     * 交互式添加题目。
+     *
+     * @return true 表示确实添加了题目；false 表示用户中途取消（选题型时返回、题干直接回车）。
+     *         调用方据此决定是否还要走「按回车返回」的收尾暂停。
      */
-    public void addQuestionInteractive(int subjectId) {
+    public boolean addQuestionInteractive(int subjectId) {
         ConsoleUtil.printHeader("添加题目");
 
         String[] types = {"选择题", "判断题", "填空题"};
@@ -110,12 +113,12 @@ public class QuestionService {
 
         if (typeChoice == 0) {
             ConsoleUtil.printInfo("已取消添加");
-            return;
+            return false;
         }
 
         String content = ConsoleUtil.readLine("题目内容（直接回车返回）");
         if (content.isEmpty()) {
-            return;
+            return false;
         }
         int difficulty = ConsoleUtil.readInt("难度 1 到 5", Question.MIN_DIFFICULTY, Question.MAX_DIFFICULTY, 3);
 
@@ -140,6 +143,7 @@ public class QuestionService {
             }
             default -> ConsoleUtil.printInfo("已取消添加");
         }
+        return true;
     }
 
     /**

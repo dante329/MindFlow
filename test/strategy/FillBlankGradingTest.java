@@ -105,6 +105,61 @@ class FillBlankGradingTest {
     }
 
     @Test
+    void anyOfThreeAlternativesForOneBlankShouldPass() {
+        FillBlankQuestion q = new FillBlankQuestion(1, 3, "填空",
+                "{\"1\":\"rains / should rain / were to rain\"}");
+        for (String answer : new String[]{"rains", "should rain", "were to rain"}) {
+            assertTrue(grading.grade(q, answer), answer);
+        }
+        assertFalse(grading.grade(q, "rain"));
+        assertFalse(grading.grade(q, "should"));
+    }
+
+    @Test
+    void everyCombinationOfThreeAndTwoAlternativesShouldPass() {
+        FillBlankQuestion q = new FillBlankQuestion(1, 3, "填空",
+                "{\"1\":\"rains / should rain / were to rain\",\"2\":\"would be put / will be put\"}");
+        for (String first : new String[]{"rains", "should rain", "were to rain"}) {
+            for (String second : new String[]{"would be put", "will be put"}) {
+                assertTrue(grading.grade(q, first + ";" + second), first + ";" + second);
+            }
+        }
+        assertFalse(grading.grade(q, "rains"));
+        assertFalse(grading.grade(q, "will be put"));
+        assertFalse(grading.grade(q, "rains;wrong"));
+        assertFalse(grading.grade(q, "wrong;will be put"));
+    }
+
+    @Test
+    void optionalShouldInExistingQuestionsShouldAcceptBothForms() {
+        for (String verb : new String[]{"start", "attend"}) {
+            FillBlankQuestion q = new FillBlankQuestion(1, 2, "填空",
+                    "{\"1\":\"(should) " + verb + "\"}");
+            assertTrue(grading.grade(q, verb));
+            assertTrue(grading.grade(q, "should " + verb));
+            assertFalse(grading.grade(q, verb + "ed"));
+            assertFalse(grading.grade(q, "should"));
+            assertTrue(grading.getCorrectAnswerDisplay(q).contains(verb + " / should " + verb + "（任选一个）"));
+        }
+    }
+
+    @Test
+    void fullWidthSeparatorsAndRepeatedWhitespaceShouldPass() {
+        FillBlankQuestion q = new FillBlankQuestion(1, 3, "填空",
+                "{\"1\":\"rains／should rain／were to rain\",\"2\":\"would be put／will be put\"}");
+        assertTrue(grading.grade(q, "  SHOULD　 RAIN ； WILL  BE\tPUT　"));
+        assertTrue(grading.grade(q, "were to rain;would be put"));
+        assertFalse(grading.grade(q, "rains；"));
+    }
+
+    @Test
+    void optionalShouldShouldNotChangeMathematicalParentheses() {
+        FillBlankQuestion q = new FillBlankQuestion(1, 3, "填空", "eˣ(sinx + cosx)");
+        assertTrue(grading.grade(q, "eˣ(sinx + cosx)"));
+        assertFalse(grading.grade(q, "eˣ"));
+    }
+
+    @Test
     void extraUserBlanksShouldNotBreakGrading() {
         FillBlankQuestion q = new FillBlankQuestion(1, 3, "填空",
                 "{\"1\":\"a\",\"2\":\"b\"}");
