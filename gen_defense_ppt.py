@@ -401,7 +401,7 @@ shape_text(sp, [
     ("三平台可跑 + 密码掩码输入", 14, False, TEXT),
     ("老库 v1→v4 无损升级实测通过", 14, False, TEXT),
     ("聚焦演示精简：src 7707→6332 行、53→49 文件", 13.5, False, TEXT),
-    ("Main 473→304 · ConsoleUtil 345→118 · DbUtil 521→371", 12.5, False, TEXT),
+    ("Main 473→304 · ConsoleUtil 345→122 · DbUtil 521→371", 12.5, False, TEXT),
     ("五份文档 + 个人报告齐全", 14, False, TEXT),
     ("29 次增量提交可追溯", 14, False, TEXT),
 ], align=PP_ALIGN.LEFT)

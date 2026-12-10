@@ -93,7 +93,7 @@ def ai_shuoming():
     g.heading(doc, "三、我们如何验证 AI 代码", 2)
     g.body(doc, "1. 逐行阅读 AI 生成的代码，理解后再合入；2. 运行 134 个 JUnit 用例（10 个测试类）全部通过；3. 集成测试用临时 SQLite 库验证事务回滚、SAVEPOINT 嵌套、错题重复写入原子性、shutdown 幂等与自动重连、v1→v4 迁移与死表清理；4. 冒烟测试跑通注册→答题→错题本→统计→每日计划→账号管理→导出全链路。AI 代码不免除我们的理解与测试责任。")
     g.heading(doc, "四、本轮精简与新增成果", 2)
-    g.body(doc, "为聚焦课堂讲解与现场演示，在保留全部核心功能的前提下移除了无对象的复杂度：艾宾浩斯定时复习提醒子系统整体下线（ReviewService/ReviewReminderThread/src/thread 包删除，复习改由错题本驱动），随之清理了为后台线程服务的全局锁、ThreadLocal 事务状态与 JVM 退出钩子；登录失败锁定属联网服务防护范畴，本地单机课程作业不在演示范围，一并移除。src 从 7707 行/53 文件精简到 6332 行/49 文件（Main 473→304、ConsoleUtil 345→118、DbUtil 521→371）。")
+    g.body(doc, "为聚焦课堂讲解与现场演示，在保留全部核心功能的前提下移除了无对象的复杂度：艾宾浩斯定时复习提醒子系统整体下线（ReviewService/ReviewReminderThread/src/thread 包删除，复习改由错题本驱动），随之清理了为后台线程服务的全局锁、ThreadLocal 事务状态与 JVM 退出钩子；登录失败锁定属联网服务防护范畴，本地单机课程作业不在演示范围，一并移除。src 从 7707 行/53 文件精简到 6332 行/49 文件（Main 473→304、ConsoleUtil 345→122、DbUtil 521→371）。")
     g.body(doc, "新增工程能力：① Windows 构建链 build.ps1/start.cmd，与 build.sh 动作一致，三平台（Mac/Linux/Windows）均可运行，双脚本强制 UTF-8 中文不乱码；② 三环境自适应密码掩码输入（终端星号/IDEA 弹框/无头报错），任何情况下不明文回显；③ .gitattributes 统一行尾，消除 Mac↔Windows 协作的整文件假 diff；④ WAL 改为 DELETE 日志模式，无 -wal/-shm 侧车文件，整目录拷贝即可换机；⑤ 老库 v2→v4 无损升级实测：4 账号/484 题/2 条答题记录全部保留。")
     g.heading(doc, "五、声明与边界", 2)
     g.body(doc, "AI 仅作为实现工具，需求分析、模块划分、测试与文档由小组完成。除上述两类外，其余代码为成员自行编写。本说明与代码一一对应，可现场指认。")
@@ -170,20 +170,50 @@ def main():
         if os.path.exists(p):
             append_ai_to_doc(p, "AI 辅助说明（本人模块）", [per[m]])
 
-    # 6) PPT 追加 AI 说明页
+    # 6) 答辩 PPT：先复制权威版本（由 gen_defense_ppt.py 生成），再追加 AI 说明页。
+    #    不能直接打开 提交版/ 下的旧 PPT，否则会把说明页追加到过期 deck 上。
+    import shutil
     from pptx import Presentation
+    from pptx.util import Inches, Pt as PPt
+
+    authoritative = os.path.join(REPO, "G01-MindFlow考研复习系统答辩PPT.pptx")
     pp = os.path.join(SUB, "G01-MindFlow考研复习系统答辩PPT.pptx")
+    if not os.path.exists(authoritative):
+        raise SystemExit("缺少权威答辩 PPT，请先运行 gen_defense_ppt.py")
+    shutil.copyfile(authoritative, pp)
+
     prs = Presentation(pp)
-    s = gm.new_slide(prs, "AI 辅助开发说明", "课程允许 · 诚实声明")
-    gm.bullets(s, [
-        "主体（分层/核心模块/控制台/JDBC/设计模式）：小组自行编写",
-        "安全加固类：原方案→发现隐患→AI 纯Java优化→我们验证（PBKDF2/密码掩码/越权/注入/UPSERT/错题本复习）",
-        "架构辅助类：AI 辅助设计实现，我们学习理解后采用（普通字段事务+SAVEPOINT/共享单连接/迁移/JSON解析/Windows构建链）",
-        "本轮精简：移除无对象的复杂度（后台线程及配套锁/钩子），src 7707→6332 行；新增三平台构建与密码掩码",
-        "验证：134 用例全过 + 集成/冒烟测试；详见《AI辅助开发说明》",
-    ], size=17)
-    gm.notes(s, "诚实说明 AI 辅助范围：安全类有真实优化历史，架构类如实声明。强调我们理解并测试了 AI 代码，本轮精简移除了无对象的复杂度。")
+    blank = prs.slide_layouts[6] if len(prs.slide_layouts) > 6 else prs.slide_layouts[-1]
+    s = prs.slides.add_slide(blank)
+
+    def _tb(x, y, w, h, text, size, bold=False):
+        box = s.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+        tf = box.text_frame
+        tf.word_wrap = True
+        lines = text.split("\n")
+        for i, ln in enumerate(lines):
+            para = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+            run = para.add_run()
+            run.text = ln
+            run.font.size = PPt(size)
+            run.font.bold = bold
+            run.font.name = "微软雅黑"
+        return box
+
+    _tb(0.6, 0.45, 12.1, 0.7, "AI 辅助开发说明", 30, True)
+    _tb(0.6, 1.15, 12.1, 0.4, "课程允许 · 诚实声明", 15)
+    _tb(0.6, 1.85, 12.1, 4.6, "\n".join([
+        "▸ 主体（分层/核心模块/控制台/JDBC/设计模式）：小组自行编写",
+        "▸ 安全加固类：原方案→发现隐患→AI 纯Java优化→我们验证（PBKDF2/密码掩码/越权/注入/UPSERT/错题本复习）",
+        "▸ 架构辅助类：AI 辅助设计实现，我们学习理解后采用（普通字段事务+SAVEPOINT/共享单连接/迁移/JSON解析/Windows构建链）",
+        "▸ 本轮精简：移除无对象的复杂度（后台线程及配套锁/钩子），src 7707→6332 行；新增三平台构建与密码掩码",
+        "▸ 验证：134 用例全过 + 集成/冒烟测试；详见《AI辅助开发说明》",
+    ]), 17)
+    s.notes_slide.notes_text_frame.text = (
+        "诚实说明 AI 辅助范围：安全类有真实优化历史，架构类如实声明。"
+        "强调我们理解并测试了 AI 代码，本轮精简移除了无对象的复杂度。")
     prs.save(pp)
+    print(f"[OK] 答辩PPT 已复制权威版本并追加 AI 说明页（{len(prs.slides)} 页）")
     print("[OK] 提交版全部生成")
 
 

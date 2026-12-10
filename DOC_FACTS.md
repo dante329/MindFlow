@@ -130,7 +130,7 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 ## 9. 关键文件行数（写文档时以此为准，必要时自己 wc -l 复核）
 
 - `src/Main.java` **304** 行（原 473）
-- `src/util/ConsoleUtil.java` **118** 行（原 345）
+- `src/util/ConsoleUtil.java` **122** 行（原 345；含无头环境提示修正）
 - `src/util/DbUtil.java` **371** 行（原 521）
 - `src/dao/BaseDao.java` **222** 行（原 242）
 - 新增 `src/util/MaskedPassword.java` 123 行、`src/util/PasswordDialog.java` 79 行
@@ -173,7 +173,7 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 
 1. **「按考研年份自动推算 12 月最后一个周六」的逻辑已不存在。**
    旧版 `ConsoleUtil`（345 行）里有 `calcLastSaturdayOfDecember` / `readExamDate`；
-   组员重写后的 `ConsoleUtil`（118 行）已删除这些方法，全 `src/` 搜索无任何日期推算代码。
+   组员重写后的 `ConsoleUtil`（现 122 行）已删除这些方法，全 `src/` 搜索无任何日期推算代码。
    当前真实行为：注册时可选填四位 `exam_year` 并持久化；**考试日期由用户在「每日计划 → 设置考试日期」手输**，
    主菜单据此显示倒计时。不要写「智能推算考试日期」「自动算出初试时间」。
 
@@ -181,4 +181,4 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 
 3. **src/ 已处于最终稳定态**，不会再被回退。此前短暂出现的旧版 DbUtil/BaseDao/Main/schema
    是父 agent 为拆分语义 commit 做的临时两阶段还原，现已结束。当前权威行数：
-   `DbUtil` 371、`BaseDao` 222、`Main` 304、`ConsoleUtil` 118、`schema.sql` 136 行，schema v4，134 测试全绿。
+   `DbUtil` 371、`BaseDao` 222、`Main` 304、`ConsoleUtil` 122、`schema.sql` 136 行，schema v4，134 测试全绿。

@@ -247,7 +247,7 @@ SQLite 本地存储，**8 张表**：`users` / `subjects` / `knowledge_points` /
 
 - Windows 构建链（`build.ps1` / `start.cmd`）与启动指引
 - 三环境自适应密码掩码输入（`MaskedPassword` / `PasswordDialog`）
-- `Main.java` 菜单重构（473 → 304 行），`ConsoleUtil` 瘦身（345 → 118 行）
+- `Main.java` 菜单重构（473 → 304 行），`ConsoleUtil` 瘦身（345 → 122 行）
 - 注册时密码强度即时校验
 - `.gitattributes` 统一行尾：仓库内一律 LF，`.cmd`/`.bat`/`.ps1` 保持 CRLF，二进制不转换
 - `build.sh` 与 `build.ps1` 均强制 UTF-8，中文输出跨平台一致

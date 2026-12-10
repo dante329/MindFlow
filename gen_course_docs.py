@@ -14,6 +14,10 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml.ns import qn
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+# REPO 恒为脚本所在的仓库根目录，用于读取输入文件（源码、构建脚本）。
+# ROOT 只表示输出目录：提交版/gen_submission.py 会把 ROOT 改到 提交版/，
+# 若用 ROOT 读输入就会去 提交版/ 找 build.ps1 而报 FileNotFoundError。
+REPO = ROOT
 SRC = os.path.join(ROOT, "src")
 TEST = os.path.join(ROOT, "test")
 RUN_DIR = "/tmp/mfdemo"
@@ -809,7 +813,7 @@ def gen_devdoc():
     body(doc, "本文档按照功能开发顺序记录 MindFlow 考研备考复习系统的完整搭建过程，每一步附完整源码与测试输出，可照做复现。", indent=False)
     body(doc, f"版本说明：{VERSION}（{DATE}）为课堂演示精简版——在保留全部核心功能的前提下移除了无对象的复杂度："
               "定时复习提醒子系统整体下线（复习改由错题本驱动），src 由 7707 行/53 文件精简至 6332 行/49 文件"
-              "（Main 473→304、ConsoleUtil 345→118、DbUtil 521→371、BaseDao 242→222），"
+              "（Main 473→304、ConsoleUtil 345→122、DbUtil 521→371、BaseDao 242→222），"
               "新增 MaskedPassword（123行）/PasswordDialog（79行）三环境密码掩码输入与 Windows 构建链 build.ps1/start.cmd，"
               ".gitattributes 统一行尾；schema 升级至 v4（8 张表），老库 v2→v4 无损升级实测通过；"
               "自动化测试 10 个测试类 134 用例全部通过。", indent=False)
@@ -824,10 +828,10 @@ def gen_devdoc():
               "JUnit 的 --class-path 不展开 lib/*，两个脚本都显式列出每个 jar。仓库新增 .gitattributes 统一行尾："
               "源码/脚本强制 LF，.cmd/.bat/.ps1 强制 CRLF（cmd.exe 需要），jar/db/docx 等标记 binary 不转换，"
               "消除 Mac↔Windows 协作时整文件假 diff。")
-    code(doc, read_src("../build.sh") if os.path.exists(os.path.join(SRC, "../build.sh")) else open(os.path.join(ROOT, "build.sh")).read())
+    code(doc, read_src("../build.sh") if os.path.exists(os.path.join(SRC, "../build.sh")) else open(os.path.join(REPO, "build.sh"), encoding="utf-8").read())
     heading(doc, "1.1、Windows 构建链", 2)
-    code(doc, open(os.path.join(ROOT, "build.ps1"), encoding="utf-8").read())
-    code(doc, open(os.path.join(ROOT, "start.cmd"), encoding="utf-8").read())
+    code(doc, open(os.path.join(REPO, "build.ps1"), encoding="utf-8").read())
+    code(doc, open(os.path.join(REPO, "start.cmd"), encoding="utf-8").read())
 
     heading(doc, f"二、创建数据库", 1)
     body(doc, "SQLite 免安装，数据库文件 mindflow.db 由程序首次运行时自动创建。在 src/resources/schema.sql 中编写全部 8 张表的建表语句"
