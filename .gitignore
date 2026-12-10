@@ -36,7 +36,21 @@ mindflow.db
 exports/
 *.docx
 *.doc
-### WAL 侧车文件 ###
+*.pptx
+### WAL 侧车文件（现已改用 DELETE 日志模式，正常不会再产生；保留以防旧库残留）###
 mindflow.db-wal
 mindflow.db-shm
 mindflow.db-journal
+
+# 提交版文档（交作业用，不入仓库）
+提交版/
+
+# 课程文档产物目录（由 gen_course_docs.py / gen_personal_reports.py 等生成，可复现）
+documents/
+
+# 结构图产物（由 draw_structure.py 生成）
+程序结构图*.png
+
+### Python ###
+__pycache__/
+*.pyc
