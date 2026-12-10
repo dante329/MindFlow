@@ -1,0 +1,17 @@
+MindFlow 启动说明（Windows）
+先在项目目录上方本地路径输入powershell进入当前项目目录——接着输入启动命令即可启动
+启动命令:（指定jdk21版本)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 run -JdkHome "$env:TEMP\mindflow-jdk21\jdk-21.0.13.1+2"
+
+1. 安装 JDK 21 或更新版本，并让 JAVA_HOME 指向新安装的 JDK。重开终端后，运行 java -version 和 javac -version 检查版本。
+2. 在 MindFlow 文件夹里双击 start.cmd，或在 PowerShell 中运行：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 run -JdkHome "$env:TEMP\mindflow-jdk21\jdk-21.0.13.1+2"
+3. 首次使用选 1 注册，填写用户名和至少 6 位的密码。确认密码后，系统会询问是否填写考研目标信息；输入 y 后依次填写目标院校、目标专业和四位考试年份，输入 n 或直接回车可跳过。已有账号选 2 登录。密码在终端里显示成星号；在 IDEA 中运行时，请在弹出的密码框里输入。
+4. 登录后选 1 刷题。选科目后，回车选择随机刷题，再回车就做 5 题，也可以自己输入题数。
+5. 刷题方式还可选“只做未做题”，或选“按题型练习”再选选择题、判断题、填空题。答题时直接回车结束本轮。
+6. “错题本 → 查看错题”里输入序号，可以看答案和解析，也可以标记已掌握；之后重做时会跳过，答错会重新加入。
+7. “学习统计 → 最近答题记录”显示最近 20 条记录。输入序号查看当时的答案和解析，0 或回车返回。
+8. “每日计划 → 设置考试日期”填写自己的考试日期，主菜单就会显示倒计时。输入 0 可以清除日期。
+9. “更多 → 账号管理”可以修改个人信息、修改密码、删除自己的账号。
+
+换电脑时，复制整个项目文件夹。要保留账号和学习记录，请先退出程序，再把 mindflow.db 一起复制过去。
