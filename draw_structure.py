@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """ redraw 程序结构图 v1.2 —— 依据 src/Main.java 真实代码，对齐课堂演示版精简后的架构。
 v1.2：移除已下线的复习提醒子系统（ReviewService / ReviewReminderThread / src/thread），
-主菜单改为当前 5+更多 形态，补密码掩码输入模块，DbUtil 口径改为共享单连接 + SAVEPOINT + v1→v4 迁移。
+主菜单改为当前 5+更多 形态，补密码掩码输入模块，DbUtil 口径为共享单连接 + 全局公平锁 + ThreadLocal 事务(SAVEPOINT) + v1→v3 迁移（与组员 V2.0 一致）。
 用法：python3 draw_structure.py （需 Pillow）
 """
 from PIL import Image, ImageDraw, ImageFont
@@ -85,8 +85,8 @@ def cylinder(cx, cy, w, h):
     d.arc([x1, y2 - 2 * ry, x2, y2], 0, 180, fill=INK, width=2)
     text(cx, cy - 24, "SQLite", 22)
     text(cx, cy + 4, "mindflow.db", 20)
-    text(cx, cy + 30, "（8 张表）", 19)
-    text(cx, cy + 54, "schema v4", 17)
+    text(cx, cy + 30, "（9 张表）", 19)
+    text(cx, cy + 54, "schema v3", 17)
 
 
 # ---------- 标题 ----------
@@ -194,7 +194,7 @@ text(1075, 1130, "重做错题", 14, GRAY, anchor="lm")
 # ---------- DAO ----------
 box(1620, 490, 1840, 570, ["BaseDao 模板", "JDBC 通用流程"], 20)
 box(1620, 640, 1840, 740, ["各实体 Dao", "User/Question/", "AnswerRecord…"], 19)
-box(1620, 810, 1840, 910, ["DbUtil 共享单连接", "事务(SAVEPOINT 嵌套)", "v1→v4 增量迁移"], 18)
+box(1600, 810, 1860, 910, ["DbUtil 共享连接+公平锁", "ThreadLocal 事务(SAVEPOINT)", "v1→v3 增量迁移"], 16)
 arrow([(1730, 570), (1730, 640)])
 arrow([(1730, 740), (1730, 810)])
 arrow([(1500, 800), (1580, 800)])

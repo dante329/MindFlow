@@ -16,15 +16,15 @@ import java.util.Map;
 /**
  * DAO 基类
  *
- * <p>提供通用的数据库操作方法，减少重复代码。两处关键约定：
+ * <p>提供通用的数据库操作方法，减少重复代码。相比旧实现的三处关键改进：
  * <ol>
  *   <li><b>连接不再每次新建/关闭</b>：统一从 {@link DbUtil#getConnection()} 获取进程共享连接，
  *       或事务中绑定的连接；try-with-resources 只包裹 Statement / ResultSet。</li>
+ *   <li><b>并发安全</b>：所有操作持有 DbUtil 的全局可重入锁，
+ *       保证主线程与后台复习提醒线程对 SQLite 的访问被串行化。</li>
  *   <li><b>异常隔离</b>：{@link SQLException} 统一转换为 {@link DataAccessException}，
  *       用户可见消息不含表名/SQL 细节，原始异常保留在 cause 中供日志使用。</li>
  * </ol>
- *
- * <p>本系统为单用户命令行程序，数据库访问全部发生在主线程，因此不需要额外的全局锁。
  *
  * @param <T> 实体类型
  */
@@ -48,8 +48,10 @@ public abstract class BaseDao<T> {
      */
     protected <R> List<R> queryForList(String sql, RowMapper<R> mapper, Object... params) {
         List<R> results = new ArrayList<>();
+        DbUtil db = DbUtil.getInstance();
+        db.getDbLock().lock();
         try {
-            Connection conn = DbUtil.getInstance().getConnection();
+            Connection conn = db.getConnection();
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 setParameters(ps, params);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -60,6 +62,8 @@ public abstract class BaseDao<T> {
             }
         } catch (SQLException e) {
             throw new DataAccessException("查询", e.getMessage(), e);
+        } finally {
+            db.getDbLock().unlock();
         }
         return results;
     }
@@ -76,14 +80,18 @@ public abstract class BaseDao<T> {
      * 执行更新（INSERT/UPDATE/DELETE），返回影响行数
      */
     protected int update(String sql, Object... params) {
+        DbUtil db = DbUtil.getInstance();
+        db.getDbLock().lock();
         try {
-            Connection conn = DbUtil.getInstance().getConnection();
+            Connection conn = db.getConnection();
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 setParameters(ps, params);
                 return ps.executeUpdate();
             }
         } catch (SQLException e) {
             throw new DataAccessException("更新", e.getMessage(), e);
+        } finally {
+            db.getDbLock().unlock();
         }
     }
 
@@ -91,8 +99,10 @@ public abstract class BaseDao<T> {
      * 执行插入并返回自增主键
      */
     protected int insertAndReturnKey(String sql, Object... params) {
+        DbUtil db = DbUtil.getInstance();
+        db.getDbLock().lock();
         try {
-            Connection conn = DbUtil.getInstance().getConnection();
+            Connection conn = db.getConnection();
             try (PreparedStatement ps = conn.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
                 setParameters(ps, params);
                 ps.executeUpdate();
@@ -104,6 +114,8 @@ public abstract class BaseDao<T> {
             }
         } catch (SQLException e) {
             throw new DataAccessException("插入", e.getMessage(), e);
+        } finally {
+            db.getDbLock().unlock();
         }
         return -1;
     }
@@ -119,8 +131,10 @@ public abstract class BaseDao<T> {
      * 查询单列 long 值（SUM / COUNT 等聚合）
      */
     protected long queryLong(String sql, Object... params) {
+        DbUtil db = DbUtil.getInstance();
+        db.getDbLock().lock();
         try {
-            Connection conn = DbUtil.getInstance().getConnection();
+            Connection conn = db.getConnection();
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 setParameters(ps, params);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -131,6 +145,8 @@ public abstract class BaseDao<T> {
             }
         } catch (SQLException e) {
             throw new DataAccessException("聚合查询", e.getMessage(), e);
+        } finally {
+            db.getDbLock().unlock();
         }
         return 0L;
     }
@@ -146,8 +162,10 @@ public abstract class BaseDao<T> {
     protected <K, V> Map<K, V> queryGrouped(String sql, RowMapper<K> keyMapper,
                                             RowMapper<V> valueMapper, Object... params) {
         Map<K, V> results = new HashMap<>();
+        DbUtil db = DbUtil.getInstance();
+        db.getDbLock().lock();
         try {
-            Connection conn = DbUtil.getInstance().getConnection();
+            Connection conn = db.getConnection();
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 setParameters(ps, params);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -158,6 +176,8 @@ public abstract class BaseDao<T> {
             }
         } catch (SQLException e) {
             throw new DataAccessException("分组查询", e.getMessage(), e);
+        } finally {
+            db.getDbLock().unlock();
         }
         return results;
     }
