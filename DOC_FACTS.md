@@ -127,12 +127,12 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 - 换机：正常退出后整目录拷贝（含 `mindflow.db`）即可；因为改成 DELETE 日志模式，没有侧车文件残留
 - 打包发别人时**不要带 `mindflow.db`**
 
-## 9. 关键文件行数（写文档时以此为准，必要时自己 wc -l 复核）
+## 9. 关键文件行数（⚠️ DbUtil/BaseDao/schema 部分已被第 16 节取代，以第 16 节为准）
 
-- `src/Main.java` **304** 行（原 473）
-- `src/util/ConsoleUtil.java` **122** 行（原 345；含无头环境提示修正）
-- `src/util/DbUtil.java` **371** 行（原 521）
-- `src/dao/BaseDao.java` **222** 行（原 242）
+- `src/Main.java` **307** 行（原 473）
+- `src/util/ConsoleUtil.java` **125** 行（原 345；含三环境分流与无头提示修正）
+- `src/util/DbUtil.java` ~~371 行~~ → **521 行**（已照抄 V2.0，见第 16 节）
+- `src/dao/BaseDao.java` ~~222 行~~ → **242 行**（已照抄 V2.0，见第 16 节）
 - 新增 `src/util/MaskedPassword.java` 123 行、`src/util/PasswordDialog.java` 79 行
 
 ## 10. 测试覆盖（147 项）
@@ -173,7 +173,7 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 
 1. **「按考研年份自动推算 12 月最后一个周六」的逻辑已不存在。**
    旧版 `ConsoleUtil`（345 行）里有 `calcLastSaturdayOfDecember` / `readExamDate`；
-   组员重写后的 `ConsoleUtil`（现 122 行）已删除这些方法，全 `src/` 搜索无任何日期推算代码。
+   组员重写后的 `ConsoleUtil`（现 125 行）已删除这些方法，全 `src/` 搜索无任何日期推算代码。
    当前真实行为：注册时可选填四位 `exam_year` 并持久化；**考试日期由用户在「每日计划 → 设置考试日期」手输**，
    主菜单据此显示倒计时。不要写「智能推算考试日期」「自动算出初试时间」。
 
@@ -181,7 +181,8 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 
 3. **src/ 已处于最终稳定态**，不会再被回退。此前短暂出现的旧版 DbUtil/BaseDao/Main/schema
    是父 agent 为拆分语义 commit 做的临时两阶段还原，现已结束。当前权威行数：
-   `DbUtil` 371、`BaseDao` 222、`Main` 304、`ConsoleUtil` 122、`schema.sql` 136 行，schema v4，147 测试全绿。
+   （本条为第二轮历史快照，已被第 16 节取代）当时：DbUtil 371、BaseDao 222、schema v4。
+   **现行权威值见第 16 节**：DbUtil 521、BaseDao 242、schema.sql 149 行 / 9 表、v3、Main 307、ConsoleUtil 125、默认 144 测试全绿。
 
 ## 14. 吸收组员 V2.0 包的六项增量（2026-12-10 第二轮，已完成）
 

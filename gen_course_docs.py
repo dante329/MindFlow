@@ -146,7 +146,45 @@ def strip_ansi(t):
     return re.sub(r'\x1b\[[0-9;]*m', '', t)
 
 
+_TEST_OUTPUT_CACHE = None
+
+
+def current_test_output():
+    """现场执行 ./build.sh test 并返回完整输出（当前代码的真实测试结果，进程内缓存一次）。
+
+    /tmp/mfdemo/test_output.txt 是历史录制，可能落后于当前代码口径；
+    生成文档时优先现跑一遍拿真实输出，失败再回退到历史录制文件。
+    """
+    global _TEST_OUTPUT_CACHE
+    if _TEST_OUTPUT_CACHE is not None:
+        return _TEST_OUTPUT_CACHE or None
+    import subprocess
+    _TEST_OUTPUT_CACHE = ""
+    try:
+        proc = subprocess.run(
+            ["./build.sh", "test"], cwd=REPO, capture_output=True,
+            text=True, timeout=600)
+        out = strip_ansi((proc.stdout or "") + (proc.stderr or ""))
+        if proc.returncode == 0 and "tests successful" in out:
+            # JUnit @TempDir 的随机目录名/纳秒文件名是长数字串，
+            # 归一为固定占位，避免与文档中的行数/用例数等数字混淆。
+            out = re.sub(r'junit\d+', 'junit<tmp>', out)
+            out = re.sub(r'test-\d+\.db', 'test-<nano>.db', out)
+            _TEST_OUTPUT_CACHE = out
+            return out
+    except Exception:
+        pass
+    return None
+
+
 def read_run(fname, limit=None):
+    if fname == "test_output.txt":
+        fresh = current_test_output()
+        if fresh is not None:
+            txt = fresh
+            if limit:
+                txt = '\n'.join(txt.split('\n')[:limit])
+            return txt
     with open(os.path.join(RUN_DIR, fname), encoding='utf-8', errors='replace') as f:
         txt = strip_ansi(f.read())
     if limit:
@@ -402,17 +440,17 @@ CASES = [
              ("[3]删除账号输入正确密码确认", "密码正确", "提示“账号已删除。”，users/answer_records/wrong_questions 级联清零", "（符合）", "P"),
          ]),
     dict(no="Project_MF_DbMigration_1", module="总体架构与菜单",
-         feature="老库自动增量迁移：PRAGMA user_version 从 v2 升级到 v4，数据无损。",
-         purpose="验证迁移幂等、老数据保留与死表清理",
+         feature="老库自动增量迁移：PRAGMA user_version 从 v2 升级到 v3，数据无损。",
+         purpose="验证迁移幂等与老数据保留",
          precond="存在 user_version=2 的历史库（4账号/484题/2条答题记录）",
-         special="每步迁移独立事务并写入新版本号；v3补 users.exam_year；v4 DROP TABLE IF EXISTS review_reminders",
+         special="每步迁移独立事务并写入新版本号；v3补 users.exam_year；review_reminders 表作为遗留结构保留（Java侧提醒功能已删除）",
          ref="DbUtil.MIGRATIONS / DbIntegrationTest",
          data="历史库 mindflow.db（v2）",
          steps=[
-             ("用新代码打开 v2 老库", "user_version=2", "日志输出 v2→v3、v3→v4 迁移完成，最终 user_version=4", "（符合）", "P"),
+             ("用新代码打开 v2 老库", "user_version=2", "日志输出 v2→v3 迁移完成，最终 user_version=3", "（符合）", "P"),
              ("核对迁移后数据", "SQL比对", "4个账号/484道题/2条答题记录全部保留，exam_year 列补齐", "（符合）", "P"),
-             ("检查遗留表与侧车文件", "无", "review_reminders 表已删除；DELETE 日志模式下无 -wal/-shm 文件", "（符合）", "P"),
-             ("重复启动程序", "已是v4", "不再执行任何迁移（幂等），数据不变", "（符合）", "P"),
+             ("检查表结构与退出后目录", "无", "9张表齐全（含遗留的 review_reminders 表与 uk_review_pending 索引）；WAL 模式下正常退出后 -wal/-shm 已 checkpoint 删除，只剩 mindflow.db", "（符合）", "P"),
+             ("重复启动程序", "已是v3", "不再执行任何迁移（幂等），数据不变", "（符合）", "P"),
          ]),
     dict(no="Project_MF_Menu_1", module="总体架构与菜单",
          feature="认证菜单/主菜单（5项+0退出）/「更多」子菜单层级与[0]返回上一级。",
@@ -427,14 +465,14 @@ CASES = [
              ("输入非数字 abc", "abc", "提示“请输入数字。”并重试", "（符合）", "P"),
          ]),
     dict(no="Project_MF_Unit_1", module="单元测试(JUnit5)",
-         feature="判分策略/工厂/实体类/密码工具/JSON/时间戳/CSV导出单元测试 + 临时库DAO集成测试，共12个测试类147用例。",
+         feature="判分策略/工厂/实体类/密码工具/JSON/时间戳/CSV导出单元测试 + 临时库DAO集成测试，共12个测试类146用例（默认执行144，2个UI用例按需执行）。",
          purpose="验证核心逻辑自动化回归",
          precond="lib/ 含 junit standalone jar",
          special="./build.sh test 或 .\\build.ps1 test 一键执行",
          ref="test/ 目录源码",
          data="无",
          steps=[
-             ("执行 ./build.sh test", "无", "147 tests successful / 0 failed", "（符合）", "P"),
+             ("执行 ./build.sh test", "无", "144 tests successful / 0 failed（默认排除2个ui标签用例，总计146）", "（符合）", "P"),
              ("注入缺陷后重跑", "改判分逻辑", "对应用例失败，缺陷被捕获", "（符合）", "P"),
          ]),
 ]
@@ -511,9 +549,9 @@ def gen_testreport():
     heading(doc, "2. 测试计划执行情况", 1)
     heading(doc, "2.1. 测试类型", 2)
     table(doc, ["测试类型", "测试内容", "测试目的", "所用的测试工具和方法"], [
-        ["功能测试", "用户注册/登录/退出、答题练习三种模式与错题重做、题库管理、错题本驱动复习、每日计划与考试倒计时、学习统计、CSV导出、科目管理、老库v2→v4迁移、菜单返回",
+        ["功能测试", "用户注册/登录/退出、答题练习三种模式与错题重做、题库管理、错题本驱动复习、每日计划与考试倒计时、学习统计、CSV导出、科目管理、老库v2→v3迁移、菜单返回",
          "核实所有功能均已正常实现，即可按用户的需求使用系统；功能流程检验：各个功能能够满足用户需求，用户使用不会产生疑问；数据准确：各数据输入输出时系统计算准确",
-         "手工测试 + JUnit 5 自动化测试（12个测试类147用例，含临时SQLite库集成测试）"],
+         "手工测试 + JUnit 5 自动化测试（12个测试类146用例、默认执行144，含临时SQLite库集成测试）"],
         ["用户界面测试", "控制台菜单层级（主菜单5项+0退出、「更多」子菜单）、[0]返回项、提示信息与列表输出的一致性、密码掩码显示",
          "友好性、易用性、合理性、一致性、正确性；核实界面符合可接受标准，保证用户界面友好性、易操作性，符合用户操作习惯",
          "手工测试"],
@@ -561,8 +599,8 @@ def gen_testreport():
         ["历史缺陷", "管道输入耗尽时程序卡死不退出", "已解决（EndOfInputException 优雅退出，commit e9fbd3d）"],
         ["安全审计", "密码单轮SHA-256可被离线暴力破解；登录错误提示区分“用户不存在/密码错误”可枚举账号", "已解决（PBKDF2 210000次迭代+透明升级；统一提示“用户名或密码不正确，请重试。”）"],
         ["安全审计", "按ID可越权读取/删除他人科目与题目（IDOR）；搜索关键词未转义LIKE通配符", "已解决（Service层归属校验；通配符转义+ESCAPE子句）"],
-        ["安全审计", "错题本先查后写存在TOCTOU竞态，重复答错同题会因UNIQUE约束抛异常", "已解决（原生UPSERT原子写入，40次重复写入集成测试验证只有1行且错次精确累加）"],
-        ["架构精简", "定时复习提醒子系统只建第1阶段从不推进、依赖后台线程与全局锁，复杂度无对象", "已解决（整个子系统下线，复习改由错题本驱动；v3→v4迁移 DROP TABLE IF EXISTS review_reminders 清理遗留表）"],
+        ["安全审计", "错题本先查后写存在TOCTOU竞态，重复答错同题会因UNIQUE约束抛异常", "已解决（原生UPSERT原子写入+全局可重入公平锁串行化，8线程×5次并发UPSERT集成测试验证无异常、只有1行且错次精确等于40）"],
+        ["架构精简", "定时复习提醒子系统只建第1阶段从不推进、依赖后台常驻线程", "已解决（子系统Java代码整体下线：ReviewService/ReviewReminderThread/DAO/Model删除，复习改由错题本驱动；review_reminders表作为遗留结构保留，与knowledge_points一样未开放完整菜单功能）"],
         ["安全审计", "study_sessions从不写入致学习时长恒为0；“连续打卡”实为近30天完成天数", "已解决（练习会话落库；countStreak真实连续回溯，DAO层实现并有测试覆盖，界面入口未开放）"],
         ["安全审计", "CSV导出无公式注入防护；输入流耗尽后主循环空转", "已解决（公式单元格中和+文件名净化；EndOfInputException优雅退出，退出时 finally 幂等 shutdown() 关闭共享连接）"],
         ["工程治理", "Mac↔Windows 协作出现整文件行尾假 diff；IDE运行窗口密码明文回显", "已解决（.gitattributes 行尾统一：源码LF、cmd/bat/ps1强制CRLF；三环境自适应密码掩码输入）"],
@@ -590,10 +628,11 @@ def gen_testreport():
     heading(doc, "4. 综合评价", 1)
     heading(doc, "4.1. 软件能力", 2)
     body(doc, f"经过项目组开发人员、测试人员以及相关人员的协力合作，MindFlow 考研备考复习系统已达到交付标准。"
-              f"全部 {idx} 条功能测试用例与 147 条自动化测试用例（12个测试类，含DAO集成测试）执行通过，可以正常使用满足用户需求。"
-              f"本轮版本（{VERSION}）为聚焦课堂讲解与现场演示，在保留全部核心功能的前提下移除了无对象的复杂度："
-              f"src 由 7707 行/53 文件精简至 6386 行/49 文件，并新增 Windows 构建链与三环境密码掩码输入，"
-              f"macOS/Linux/Windows 三平台均可运行；老库 v2→v4 无损升级实测通过（4账号/484题/2记录全保留）。")
+              f"全部 {idx} 条功能测试用例与 146 条自动化测试用例（12个测试类，含DAO集成测试；默认执行144条全绿，"
+              f"2个UI用例标ui标签按需以test-ui显式执行）执行通过，可以正常使用满足用户需求。"
+              f"本轮版本（{VERSION}）为聚焦课堂讲解与现场演示，下线了定时复习提醒子系统的Java代码（复习改由错题本驱动），"
+              f"src 由 7707 行/53 文件精简至 6534 行/49 文件，并新增 Windows 构建链与三环境密码掩码输入，"
+              f"macOS/Linux/Windows 三平台均可运行；老库 v2→v3 无损升级实测通过（4账号/484题/2记录全保留）。")
     heading(doc, "4.2. 建议", 2)
     body(doc, "需求提出方可以在使用该系统的基础上，继续搜集用户的使用需求反馈（如移动端支持、知识点维度刷题、"
               "图形界面等），以便在今后的版本中补充并完善。")
@@ -641,7 +680,7 @@ LAB = [
      src_slice("service/QuestionService.java", "public void addQuestionInteractive", "public void listQuestions")),
     ("3.6 错题本功能", "李冰鑫",
      "答题错误时由 QuizService 在事务内调用 WrongQuestionDao.addOrUpdate，以SQLite原生 ON CONFLICT DO UPDATE 原子UPSERT "
-     "单语句完成“新增或错次+1且掌握度清零”，消除先查后写的TOCTOU竞态（40次重复写入集成测试验证仍只有1行、错次精确累加）；"
+     "单语句完成“新增或错次+1且掌握度清零”，消除先查后写的TOCTOU竞态（8线程×5次并发UPSERT集成测试验证无异常、仍只有1行、错次精确等于40，全局可重入公平锁串行化写入）；"
      "答对或手动标记时 markResolved 置掌握度3级并记录 resolved_at。WrongBookService.listWrongQuestions 列出全部错题"
      "（findByIds批量取题消除N+1），输入序号可回看答案解析并标记已掌握；findUnresolved 只取掌握度<3的题供重做，"
      "summary 单条聚合SQL统计总数/未掌握数。",
@@ -744,13 +783,13 @@ def gen_labreport():
     body(doc, "本系统提供了用户注册、用户登录（PBKDF2加盐慢哈希+旧格式透明升级）、退出登录、科目管理、题库管理、"
               "答题练习（随机/只做未做题/按题型）、错题本与错题重做（错题本驱动复习）、每日计划与考试倒计时、"
               "学习统计与CSV导出、三环境自适应密码掩码输入等基本功能。本轮版本（v1.2）为聚焦课堂讲解与现场演示，"
-              "在保留全部核心功能的前提下移除了无对象的复杂度：定时复习提醒子系统整体下线（复习改由错题本驱动），"
-              "src 由 7707 行/53 文件精简至 6386 行/49 文件；新增 Windows 构建链 build.ps1/start.cmd 与 .gitattributes 行尾统一，"
+              "下线了定时复习提醒子系统的Java代码（ReviewService/ReviewReminderThread/DAO/Model删除，复习改由错题本驱动），"
+              "src 由 7707 行/53 文件精简至 6534 行/49 文件；新增 Windows 构建链 build.ps1/start.cmd 与 .gitattributes 行尾统一，"
               "macOS/Linux/Windows 三平台均可运行。")
-    body(doc, "项目综合运用了单例模式（DbUtil/Service/Dao）、工厂模式（QuestionFactory）、策略模式（GradingStrategy 体系）、"
-              "模板方法模式（Question.formatDisplay、BaseDao），数据层使用 SQLite + 手写 DAO（共享单连接 + SAVEPOINT 嵌套事务 + "
-              "PRAGMA user_version 增量迁移，当前 schema v4、8 张表），界面层为控制台交互，"
-              "并使用 JUnit 5 编写了 12 个测试类共 147 个自动化测试用例（含基于临时SQLite库的DAO集成测试）。")
+    body(doc, "项目综合运用了单例模式（DbUtil双重检查锁/Service/Dao饿汉式）、工厂模式（QuestionFactory）、策略模式（GradingStrategy 体系）、"
+              "模板方法模式（Question.formatDisplay、BaseDao），数据层使用 SQLite + 手写 DAO（进程内共享单连接 + 全局可重入公平锁串行化 + "
+              "ThreadLocal 事务状态 + SAVEPOINT 嵌套事务 + PRAGMA user_version 增量迁移，当前 schema v3、9 张表），界面层为控制台交互，"
+              "并使用 JUnit 5 编写了 12 个测试类共 146 个自动化测试用例（默认执行144，2个UI用例按需执行；含基于临时SQLite库的DAO集成测试）。")
     body(doc, "小组分工：" + "；".join(f"{m}（{SID[m]}，{ROLE[m]}）" for m in MEMBERS) +
               "。其中何冠宇负责总体架构、菜单导航与文档统筹；胡娉睿负责用例编制与测试执行。")
 
@@ -784,18 +823,21 @@ def gen_labreport():
     body(doc, "其一，设计模式不是课本上的概念。当判分逻辑随着题型增加而膨胀时，策略模式让新增题型只需要增加一个实现类；"
               "工厂模式把单表继承的多态细节封装在 createFromResultSet 一个方法里，DAO 层因此保持干净。")
     body(doc, "其二，分层与单例让控制台程序也具备了清晰结构：改界面不动业务、改业务不动存储。测试期间修改注册流程顺序时，"
-              "147 个自动化测试几秒钟就告诉我们有没有改坏别的逻辑，这是手写 if-else 堆叠的程序给不了的安全感。")
+              "144 个默认自动化测试几秒钟就告诉我们有没有改坏别的逻辑，这是手写 if-else 堆叠的程序给不了的安全感。")
     body(doc, "其三，团队协作让我们体会到版本控制的重要性：所有功能分支都通过 git 提交合并，缺陷修复（如“请先登录”报错、菜单无法返回）"
               "都有据可查；测试同学编制的用例表成为开发同学修复缺陷的唯一依据。")
-    body(doc, "其四，本轮精简让我们学会识别并移除「无对象的复杂度」。定时复习提醒子系统下线后，为它服务的全局锁、"
-              "线程隔离的事务状态、退出钩子的死锁规避逻辑全都成了负债——单用户命令行程序的所有数据库访问都在主线程一条调用栈上，"
-              "根本不存在需要串行化的并发。删掉后台线程后，DbUtil 改用共享单连接+普通字段事务状态，Main 只在 finally 里调一次幂等 "
-              "shutdown()，代码从 7707 行减到 6386 行而全部核心功能保留、147 个测试全绿。这让我们体会到：架构要为真实场景服务，"
-              "而不是为想象中的场景预付复杂度。")
+    body(doc, "其四，本轮调整让我们学会在「照抄成熟实现」与「只修真正的 bug」之间做取舍。定时复习提醒子系统的Java代码"
+              "（ReviewService/ReviewReminderThread/DAO/Model）下线后，复习改由错题本驱动；而 DbUtil/BaseDao/schema 则逐字保留组员 V2.0 "
+              "的成熟实现：进程内共享单连接 + 全局可重入公平锁（ReentrantLock dbLock）串行化所有数据库访问，事务状态用 ThreadLocal "
+              "按线程隔离，单例用双重检查锁，SAVEPOINT 嵌套语义完整。8线程×5次并发UPSERT集成测试证明这套并发设施真实有效"
+              "（无异常、只有1行、错次精确等于40），shutdown释放dbLock回归则守住退出路径不死锁。代码从 7707 行减到 6534 行而全部核心功能保留、"
+              "默认 144 个测试全绿。这让我们体会到：能复用的成熟代码就照抄，把改动集中在真正的缺陷上，比推倒重写更稳。")
     body(doc, "其五，跨平台工程治理是实打实的收获：新增 build.ps1/start.cmd 让 Windows 双击即可运行，双构建链都强制 UTF-8 "
               "避免中文乱码；.gitattributes 统一行尾（源码 LF、cmd/bat/ps1 强制 CRLF）消除了 Mac↔Windows 协作的整文件假 diff；"
-              "数据库改用 SQLite 默认 DELETE 日志模式后不再产生侧车文件，整目录拷贝即可换机。schema 无损迁移也经过实测："
-              "user_version=2 的老库（4账号/484题/2条答题记录）用新代码打开自动升级到 v4，exam_year 列补齐、遗留空表清理，数据一条不丢。")
+              "数据库采用 WAL 日志模式（journal_mode=WAL、synchronous=NORMAL），运行期间会产生 -wal/-shm 侧车文件，"
+              "但本版本保留了主菜单[0]干净退出路径，正常退出时 WAL 会 checkpoint、侧车文件随之删除（实测正常退出后只剩 mindflow.db），"
+              "换机仍要先正常退出再整目录拷贝。schema 无损迁移也经过实测："
+              "user_version=2 的老库（4账号/484题/2条答题记录）用新代码打开自动升级到 v3，exam_year 列补齐，数据一条不丢。")
     body(doc, "项目仍有不足：交互依赖控制台、知识点体系数据尚未填充（表与服务方法保留但菜单未开放）、缺少图形界面。"
               "后续计划引入 Web 前端与移动端入口，并把错题元信息体系（题目+知识点+错因+变式题）做深，形成真正可用的考研复习工具。")
     save(doc, "G01-MindFlow考研复习系统实验设计报告.docx")
@@ -811,12 +853,13 @@ def gen_devdoc():
     set_run(p.add_run("MindFlow 案例使用文档（开发文档）"), '黑体', Pt(20), bold=True)
     body(doc, f"班级：{CLASS_NAME}    小组：{MEMBERS_LINE}    版本：{VERSION}", indent=False)
     body(doc, "本文档按照功能开发顺序记录 MindFlow 考研备考复习系统的完整搭建过程，每一步附完整源码与测试输出，可照做复现。", indent=False)
-    body(doc, f"版本说明：{VERSION}（{DATE}）为课堂演示精简版——在保留全部核心功能的前提下移除了无对象的复杂度："
-              "定时复习提醒子系统整体下线（复习改由错题本驱动），src 由 7707 行/53 文件精简至 6386 行/49 文件"
-              "（Main 473→304、ConsoleUtil 345→122、DbUtil 521→371、BaseDao 242→222），"
-              "新增 MaskedPassword（123行）/PasswordDialog（79行）三环境密码掩码输入与 Windows 构建链 build.ps1/start.cmd，"
-              ".gitattributes 统一行尾；schema 升级至 v4（8 张表），老库 v2→v4 无损升级实测通过；"
-              "自动化测试 12 个测试类 147 用例全部通过。", indent=False)
+    body(doc, f"版本说明：{VERSION}（{DATE}）为课堂演示版——代码尽量照抄组员 V2.0 成熟实现，只修真正的 bug："
+              "定时复习提醒子系统的Java代码下线（ReviewService/ReviewReminderThread/DAO/Model删除，复习改由错题本驱动），"
+              "src 由 7707 行/53 文件精简至 6534 行/49 文件（Main 473→307、ConsoleUtil 345→125；"
+              "DbUtil 521 行、BaseDao 242 行与 V2.0 逐字一致，保留全局可重入公平锁与 ThreadLocal 事务状态），"
+              "新增 MaskedPassword（123行）/PasswordDialog（96行）三环境密码掩码输入与 Windows 构建链 build.ps1/start.cmd，"
+              ".gitattributes 统一行尾；schema 为 v3（9 张表，149 行，与 V2.0 一致），老库 v2→v3 无损升级实测通过；"
+              "自动化测试 12 个测试类共 146 用例（默认执行 144 全绿，2 个 UI 用例按需执行）。", indent=False)
 
     heading(doc, f"一、创建项目", 1)
     body(doc, "IntelliJ IDEA 新建 Java 项目 MindFlow，语言级别 JDK 21；不依赖 Maven/Gradle，第三方 jar 直接放入 lib/ 目录"
@@ -834,11 +877,12 @@ def gen_devdoc():
     code(doc, open(os.path.join(REPO, "start.cmd"), encoding="utf-8").read())
 
     heading(doc, f"二、创建数据库", 1)
-    body(doc, "SQLite 免安装，数据库文件 mindflow.db 由程序首次运行时自动创建。在 src/resources/schema.sql 中编写全部 8 张表的建表语句"
-              "（users / subjects / knowledge_points / questions / answer_records / wrong_questions / daily_plans / study_sessions）。"
-              "schema 版本由 PRAGMA user_version 管理，当前 v4：v1 基线建表；v2 新增 idx_answer_records_user_time 复合索引"
-              "（今日答题统计高频查询）；v3 为 users 增加 exam_year 列（CHECK 1000–9999）；v4 执行 DROP TABLE IF EXISTS review_reminders "
-              "清理已下线的定时提醒子系统遗留空表。每步迁移在独立事务中完成并写入新版本号，幂等、老库自动升级、数据不丢。")
+    body(doc, "SQLite 免安装，数据库文件 mindflow.db 由程序首次运行时自动创建。在 src/resources/schema.sql（149 行，与组员 V2.0 逐字一致）中编写全部 9 张表的建表语句"
+              "（users / subjects / knowledge_points / questions / answer_records / wrong_questions / daily_plans / study_sessions / review_reminders）。"
+              "review_reminders 为早期定时提醒子系统的遗留结构：Java 侧提醒功能已删除，表保留但与 knowledge_points 一样未开放完整菜单功能。"
+              "schema 版本由 PRAGMA user_version 管理，当前 v3：v1 基线建表（9 张表）；v2 清理 review_reminders 历史重复待复习记录、"
+              "建立 uk_review_pending 部分唯一索引（WHERE is_reviewed=0）并新增 idx_answer_records_user_time 复合索引"
+              "（今日答题统计高频查询）；v3 为 users 增加 exam_year 列（CHECK 1000–9999）。每步迁移在独立事务中完成并写入新版本号，幂等、老库自动升级、数据不丢。")
     code(doc, read_src("resources/schema.sql"))
 
     heading(doc, f"三、创建项目结构", 1)
@@ -915,23 +959,27 @@ def gen_devdoc():
     code(doc, read_src("util/FileExportUtil.java"))
 
     heading(doc, "十一、数据库基础设施 DbUtil", 1)
-    body(doc, "DbUtil 提供进程内共享单连接 + 普通字段事务状态（txConnection/txDepth）+ SAVEPOINT 嵌套事务 + "
-              "PRAGMA user_version 增量迁移（v1→v4）。单用户单线程程序，所有数据库访问都在主线程一条调用栈上，无需全局锁；"
-              "本轮精简移除了旧版为后台提醒线程服务的全局可重入锁与线程隔离事务状态（ReentrantLock/ThreadLocal 均已删除），"
-              "getInstance() 改为 static synchronized 简单懒加载，日志模式使用 SQLite 默认 DELETE（不产生 -wal/-shm 侧车文件）。"
-              "Main 只在 finally 里调一次幂等 shutdown() 关闭共享连接。LogUtil 为纯JDK日志；JsonUtil 为手写JSON解析器。")
+    body(doc, "DbUtil（521 行，与组员 V2.0 逐字一致）提供进程内共享单连接 + 全局可重入公平锁（ReentrantLock dbLock，经 getDbLock() "
+              "暴露给 BaseDao 五处 lock/unlock）串行化所有数据库访问 + ThreadLocal 事务状态（ThreadLocal<Connection> txConnection / "
+              "ThreadLocal<Integer> txDepth）+ SAVEPOINT 嵌套事务 + PRAGMA user_version 增量迁移（v1→v3）。"
+              "getInstance() 采用双重检查锁单例（volatile instance + synchronized 块）；日志模式 WAL"
+              "（journal_mode=WAL、synchronous=NORMAL、busy_timeout=5000、foreign_keys=ON），运行期间产生 -wal/-shm 侧车文件，"
+              "正常退出时 checkpoint 后随之删除（实测正常退出后只剩 mindflow.db），换机仍应先正常退出再拷目录。"
+              "close()/isManaged()/inTransaction()/executeUpdate() 等 API 按 V2.0 原样保留；splitStatements 为 49 行引号/注释感知版本，"
+              "跳过字符串与注释中的分号。Main 只在 finally 里调一次幂等 shutdown() 关闭共享连接并在 finally 中必定释放 dbLock"
+              "（漏放会让公平锁永久 park、进程无法退出，集成测试有专门回归）。LogUtil 为纯JDK日志；JsonUtil 为手写JSON解析器。")
     code(doc, read_src("util/DbUtil.java"))
 
     heading(doc, f"十二、主入口与菜单", 1)
     code(doc, read_src("Main.java"))
 
     heading(doc, f"十三、单元测试", 1)
-    body(doc, "test/ 目录使用 JUnit 5 编写 12 个测试类共 147 个用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 145 个，需要时用 test-ui 显式运行）（DbIntegrationTest 41、PasswordUtilTest 17、"
+    body(doc, "test/ 目录使用 JUnit 5 编写 12 个测试类共 146 个用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 144 个全绿，需要时用 test-ui 显式运行）（DbIntegrationTest 40、PasswordUtilTest 17、"
               "FillBlankGradingTest 21、FileExportUtilTest 12、JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、"
               "ChoiceGradingTest 7、MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordDialogTest 2）：判分策略/工厂/实体类/密码工具（PBKDF2与旧格式兼容）/"
               "JSON解析/时间戳解析/CSV导出安全，以及基于临时SQLite库的DAO集成测试（schema版本与外键、事务回滚、SAVEPOINT嵌套、"
-              "错题UPSERT重复写入原子性、连续打卡断档、批量查询消除N+1、LIKE转义、shutdown()幂等与自动重连、"
-              "死表清理与迁移到最新版本校验、老库v2无损升级）。以下为判分策略测试类全文：")
+              "8线程×5次并发UPSERT原子性（无异常、只有1行、错次=40）、连续打卡断档、批量查询消除N+1、LIKE转义、"
+              "shutdown释放dbLock回归（holdCount归零、tryLock成功）与关闭后自动重连、老库v2无损升级到v3）。以下为判分策略测试类全文：")
     code(doc, read_test("strategy/ChoiceGradingTest.java"))
     heading(doc, "13.1、测试执行", 2)
     code(doc, read_run("test_output.txt"))

@@ -250,7 +250,7 @@ SQLite 本地存储，**9 张表**：`users` / `subjects` / `knowledge_points` /
 - **密码工具** — PBKDF2 格式、旧 SHA-256 兼容、透明升级判定、密码长度策略
 - **JSON / 时间戳解析** — 边界与畸形输入容错
 - **文件导出** — 公式注入中和、路径穿越净化、BOM 与 CSV 转义
-- **数据访问层集成测试**（临时 SQLite 库）— schema 版本与外键、事务提交/回滚/SAVEPOINT 嵌套、错题原子 UPSERT、连续打卡断档、批量查询消除 N+1、LIKE 转义、`shutdown()` 幂等与自动重连、**死表清理与迁移到最新版本校验**
+- **数据访问层集成测试**（临时 SQLite 库）— schema 版本与外键、事务提交/回滚/SAVEPOINT 嵌套、错题原子 UPSERT、连续打卡断档、批量查询消除 N+1、LIKE 转义、`shutdown()` 释放 dbLock 回归、**8 线程 × 5 次并发 UPSERT 原子性**
 - **CLI 导航回归**（`MainNavigationTest`，真子进程驱动）— 认证/主菜单 `[0]` 干净退出（退出码 0）、子菜单 `[0]` 返回上一级且进程存活、空输入重提示不崩溃、账号统一用用户名展示（不再维护独立昵称）、管道输入耗尽优雅退出
 - **密码弹框行为**（`PasswordDialogTest`，`@Tag("ui")` 默认排除，用 `test-ui` 显式跑）— 自动获得焦点、置顶且模态、掩码字符为 `*`、关闭窗口只取消本次输入不结束进程（无图形界面时自动跳过；`quiet` 模式下不校验置顶与焦点）
 
@@ -283,7 +283,7 @@ SQLite 本地存储，**9 张表**：`users` / `subjects` / `knowledge_points` /
 
 - Windows 构建链（`build.ps1` / `start.cmd`）与启动指引
 - 三环境自适应密码掩码输入（`MaskedPassword` / `PasswordDialog`）
-- `Main.java` 菜单重构（473 → 309 行），`ConsoleUtil` 瘦身（345 → 122 行）
+- `Main.java` 菜单重构（473 → 307 行），`ConsoleUtil` 瘦身（345 → 125 行）
 - 账号统一用用户名，不再维护独立昵称（`nickname` 列保留兼容旧库并统一写用户名）
 - 填空题判分增强：全角 `；／（）`、`(should)` 可选词、空白归一化，数学括号不误伤
 - CLI 导航回归测试与密码弹框行为测试（后者标 `ui` 默认排除）

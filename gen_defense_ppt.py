@@ -183,11 +183,11 @@ footer(s, 3)
 # ================= 4 要求对照 =================
 s = new_slide("课程要求 → 落地实现")
 rows = [
-    ("面向对象分层", "Main 只做菜单转发（304 行）；8 Service + 8 DAO，单一职责"),
+    ("面向对象分层", "Main 只做菜单转发（307 行）；8 Service + 8 DAO，单一职责"),
     ("设计模式", "单例 / 工厂 / 策略 / 模板方法，全部有真实落点"),
     ("集合框架", "List 存题目、Map 做统计聚合与批量查询消除 N+1"),
     ("异常处理", "5 类异常分层隔离；无空 catch；非法输入重试不崩溃"),
-    ("并发取舍", "单用户单线程：移除后台线程后同步删除全局锁等无对象复杂度"),
+    ("并发保障", "共享单连接 + 全局可重入公平锁串行化数据库访问，贴合 SQLite 单写者语义"),
     ("数据库", "SQLite + 手写 JDBC DAO，schema.sql 随源码提供"),
     ("代码规范", "阿里手册命名 + JavaDoc；29 次 git 增量提交"),
 ]
@@ -207,7 +207,7 @@ layers = [
     ("界面层", "Main 菜单导航 · ConsoleUtil 输入输出 · 三环境密码掩码", 1.55),
     ("业务层", "UserService · QuizService · WrongBookService 等 8 个单例 Service", 2.65),
     ("数据层", "BaseDao 模板方法 + 8 个 DAO · 手写 JDBC · 事务绑定", 3.75),
-    ("存储层", "SQLite（DELETE 日志）· schema.sql · user_version 增量迁移 v1→v4", 4.85),
+    ("存储层", "SQLite（WAL 日志）· schema.sql · user_version 增量迁移 v1→v3", 4.85),
 ]
 for name, desc, y in layers:
     sp = rect(s, 0.9, y, 2.2, 0.85, PRIMARY)
@@ -225,7 +225,7 @@ shape_text(sp, [
     ("exception 异常体系", 12.5, False, TEXT),
     ("util 基础设施", 12.5, False, TEXT),
     ("DbUtil 连接/事务/迁移", 12.5, False, TEXT),
-    ("单用户单线程，无后台线程", 12.5, False, TEXT),
+    ("全局公平锁串行化访问", 12.5, False, TEXT),
 ])
 textbox(s, 0.9, 6.0, 11.8, 0.6,
         [("依赖方向自上而下，业务不碰 SQL 细节、界面不碰业务逻辑——改一层不动其他层", 13, False, MUTED)])
@@ -234,7 +234,7 @@ footer(s, 5)
 # ================= 6 设计模式 =================
 s = new_slide("设计模式落地", "不是贴标签，每个模式解决一个真实问题")
 cards = [
-    ("单例模式", "DbUtil / Service / DAO\nstatic synchronized 懒加载\n进程内唯一实例"),
+    ("单例模式", "DbUtil / Service / DAO\nDbUtil 双重检查锁懒加载\n进程内唯一实例"),
     ("工厂模式", "QuestionFactory\n按 question_type 从 ResultSet\n构建子类，屏蔽单表继承"),
     ("策略模式", "GradingStrategy × 3\n选择/判断/填空判分各自封装\n新增题型只加一个实现类"),
     ("模板方法", "Question.formatDisplay\n骨架固定，子类重写显示细节"),
@@ -246,14 +246,14 @@ for (title, body), (x, y) in zip(cards, pos):
 footer(s, 6)
 
 # ================= 7 数据库设计 =================
-s = new_slide("数据库设计", "8 张表 · 关键约束 · 版本迁移 v1→v4")
+s = new_slide("数据库设计", "9 张表 · 关键约束 · 版本迁移 v1→v3")
 rows = [
     ("users", "用户，密码 PBKDF2 自描述格式；exam_year 由迁移补齐"),
-    ("subjects / knowledge_points", "科目 + 自关联知识点树（预留，菜单未开放完整入口）"),
+    ("subjects / knowledge_points", "科目 + 自关联知识点树（保留，菜单未开放完整入口）"),
     ("questions", "单表继承三题型，难度/解析/知识点"),
     ("answer_records / study_sessions", "答题明细 + 练习会话时长"),
     ("wrong_questions", "错题，(user,question) 唯一 + UPSERT，掌握度 0–3"),
-    ("daily_plans", "每日计划，按日目标与完成进度"),
+    ("daily_plans / review_reminders", "每日计划；提醒表保留但未开放完整菜单功能"),
 ]
 y = 1.5
 for i, (k, v) in enumerate(rows):
@@ -263,7 +263,7 @@ for i, (k, v) in enumerate(rows):
     shape_text(sp2, [(v, 12.5, False, TEXT)], align=PP_ALIGN.LEFT)
     y += 0.66
 sp = rect(s, 0.7, 6.25, 11.9, 0.62, LIGHT, shape=MSO_SHAPE.ROUNDED_RECTANGLE)
-shape_text(sp, [("迁移：user_version v1→v4 每步独立事务——v2 补复合索引 · v3 加 exam_year · v4 清理下线遗留表；老库无损升级（实测 4 账号/484 题/2 记录全保留）", 12.5, True, PRIMARY)])
+shape_text(sp, [("迁移：user_version v1→v3 每步独立事务——v2 清理提醒重复+建 uk_review_pending 部分唯一索引与答题复合索引 · v3 加 exam_year；老库无损升级（实测 4 账号/484 题/2 记录全保留）", 12.5, True, PRIMARY)])
 footer(s, 7)
 
 # ================= 8 核心功能 =================
@@ -311,10 +311,11 @@ footer(s, 9)
 # ================= 10 事务与工程治理 =================
 s = new_slide("事务保障与工程治理", "单连接 · SAVEPOINT · 跨平台 · 无损迁移")
 bullets(s, 0.7, 1.5, 6.3, 4.8, [
-    ("单用户单线程：", "进程内共享单个 SQLite 连接，事务状态用普通字段，无后台线程"),
+    ("共享单连接 + 全局公平锁：", "进程内共享单个 SQLite 连接，可重入公平锁串行化数据库访问"),
+    ("ThreadLocal 事务状态：", "txConnection/txDepth 按线程绑定，同一事务多步共用一个连接"),
     ("SAVEPOINT 嵌套事务：", "内层失败只回滚到保存点，外层照常提交，语义完整保留并实测"),
     ("原子 UPSERT：", "错题本 ON CONFLICT DO UPDATE 一条语句，杜绝先查后写的 TOCTOU 隐患"),
-    ("DELETE 日志模式：", "无 -wal/-shm 侧车文件，正常退出后整目录拷贝即可换机"),
+    ("WAL 日志模式：", "读写并发更好；主菜单 [0] 干净退出触发 checkpoint，侧车随之删除（实测只剩 mindflow.db），换机前先正常退出再拷目录"),
     ("幂等收尾：", "Main 只在 finally 调一次 shutdown()，可重复调用、再访问自动重连"),
 ], size=15)
 sp = rect(s, 7.3, 1.5, 5.3, 4.9, RGBColor(0xFD, 0xF2, 0xE9), shape=MSO_SHAPE.ROUNDED_RECTANGLE)
@@ -330,16 +331,16 @@ shape_text(sp, [
     ("IDEA 弹 Swing 密码框；无头报错", 12.5, False, TEXT),
     ("", 4, False, TEXT),
     (".gitattributes 统一行尾除假 diff", 13, True, GREEN),
-    ("老库 v1→v4 无损升级：4 账号/", 12.5, False, MUTED),
+    ("老库 v1→v3 无损升级：4 账号/", 12.5, False, MUTED),
     ("484 题/2 记录实测全保留", 12.5, False, MUTED),
 ], align=PP_ALIGN.LEFT)
 footer(s, 10)
 
 # ================= 11 测试体系 =================
-s = new_slide("测试体系", "147 个用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 145 个，需要时用 test-ui 显式运行） · 12 个测试类 · 单元 + 集成双层")
+s = new_slide("测试体系", "146 个用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 144 个，需要时用 test-ui 显式运行） · 12 个测试类 · 单元 + 集成双层")
 chart_data = CategoryChartData()
 chart_data.categories = ['DAO集成', '填空判分', '密码', 'CSV导出', 'JSON', '判断判分', '时间戳', '选择判分', '主导航', '实体', '策略工厂', '密码弹框']
-chart_data.add_series('用例数', (41, 21, 17, 12, 11, 10, 10, 7, 6, 6, 4, 2))
+chart_data.add_series('用例数', (40, 21, 17, 12, 11, 10, 10, 7, 6, 6, 4, 2))
 gf = s.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, Inches(0.6), Inches(1.5), Inches(7.2), Inches(5.3), chart_data)
 chart = gf.chart
 chart.has_legend = False
@@ -354,11 +355,11 @@ ser.format.fill.solid()
 ser.format.fill.fore_color.rgb = ACCENT
 bullets(s, 8.1, 1.6, 4.7, 5.0, [
     ("集成测试：", "@TempDir 临时库，不污染真实数据"),
-    ("原子性验证：", "同一错题重复写入 40 次，断言仍只有 1 行、错次精确累加"),
+    ("并发原子性：", "8 线程 × 5 次并发 UPSERT，断言仍只有 1 行、错次精确累加到 40"),
     ("事务验证：", "异常整体回滚 / SAVEPOINT 局部回滚"),
     ("导航回归：", "真子进程驱动 CLI，验证 0 退出 / 子菜单返回 / 空输入重提示"),
     ("判分健壮性：", "全角；／（）、(should) 可选词、空白归一，数学括号不误伤"),
-    ("迁移回归：", "老库升级不丢数据；shutdown 幂等+自动重连"),
+    ("锁与迁移回归：", "shutdown 释放 dbLock（holdCount 归零、tryLock 成功）；老库升级不丢数据"),
     ("冒烟：", "端到端全链路实测跑通（注册→刷题→统计→删号级联）"),
 ], size=13.5, gap=8)
 footer(s, 11)
@@ -370,7 +371,7 @@ rows = [
     ("杨雨鸿", "后端开发", "实体模型/注册登录/密码安全", "2 次相关提交"),
     ("张艾嘉", "后端开发", "DAO/判分策略/题库扩充/JSON", "2 次相关提交"),
     ("李冰鑫", "后端开发", "错题本/计划/统计/答题用时", "2 次相关提交"),
-    ("胡娉睿", "系统测试", "147 用例/集成测试/冒烟/报告", "1 次相关提交"),
+    ("胡娉睿", "系统测试", "146 用例/集成测试/冒烟/报告", "1 次相关提交"),
 ]
 sp = rect(s, 0.7, 1.5, 1.7, 0.55, PRIMARY); shape_text(sp, [("成员", 13, True, WHITE)])
 sp = rect(s, 2.4, 1.5, 1.8, 0.55, PRIMARY); shape_text(sp, [("角色", 13, True, WHITE)])
@@ -392,17 +393,17 @@ shape_text(sp, [
 footer(s, 12)
 
 # ================= 13 成果与不足 =================
-s = new_slide("成果与不足", "为聚焦课堂讲解与现场演示，在保留全部核心功能的前提下移除无对象的复杂度")
+s = new_slide("成果与不足", "为聚焦课堂讲解与现场演示：定时提醒子系统下线、登录锁定移除、菜单重构、ConsoleUtil 瘦身")
 sp = rect(s, 0.7, 1.5, 6.0, 5.0, LIGHT, shape=MSO_SHAPE.ROUNDED_RECTANGLE)
 shape_text(sp, [
     ("已达成", 17, True, GREEN),
     ("", 5, False, TEXT),
     ("课程全部技术要求落地", 14, False, TEXT),
-    ("147/147 自动化测试全绿", 14, False, TEXT),
+    ("默认 144/144 自动化测试全绿（总 146）", 14, False, TEXT),
     ("三平台可跑 + 密码掩码输入", 14, False, TEXT),
-    ("老库 v1→v4 无损升级实测通过", 14, False, TEXT),
-    ("聚焦演示精简：src 7707→6386 行、53→49 文件", 13.5, False, TEXT),
-    ("Main 473→304 · ConsoleUtil 345→122 · DbUtil 521→371", 12.5, False, TEXT),
+    ("老库 v1→v3 无损升级实测通过", 14, False, TEXT),
+    ("聚焦演示精简：src 7707→6534 行、53→49 文件", 13.5, False, TEXT),
+    ("Main 473→307 · ConsoleUtil 345→125 · FillBlankGrading 131→159", 12.5, False, TEXT),
     ("五份文档 + 个人报告齐全", 14, False, TEXT),
     ("29 次增量提交可追溯", 14, False, TEXT),
 ], align=PP_ALIGN.LEFT)

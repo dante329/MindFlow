@@ -73,6 +73,19 @@ def commits_by_member():
     return result
 
 
+def align_lab_logic(text):
+    """把 gcd.LAB 共享素材中的过期口径对齐到 DOC_FACTS 第 16 节。
+
+    gen_course_docs.py 由另一 agent 并行维护，此处不改它本体，只在引用其
+    LAB 文案时做内容级替换；待其更新后这些替换自然成为空操作。
+    """
+    return (text
+            .replace("40次重复写入集成测试验证仍只有1行、错次精确累加",
+                     "8线程×5次并发UPSERT集成测试验证仍只有1行、错次精确累加到40")
+            .replace("40 次重复写入集成测试验证仍只有 1 行、错次精确累加",
+                     "8 线程 × 5 次并发 UPSERT 集成测试验证仍只有 1 行、错次精确累加到 40"))
+
+
 def test_slice(rel, start, end=None):
     lines = gcd.read_test(rel).split('\n')
     out, started = [], False
@@ -90,30 +103,34 @@ def test_slice(rel, start, end=None):
 
 HE_SECTIONS = [
     ("3.1 数据访问基础设施 DbUtil",
-     "DbUtil 采用 static synchronized 简单懒加载单例，进程内共享一条 SQLite 连接；开启外键约束、"
-     "busy_timeout=5000，日志模式使用 SQLite 默认 DELETE（不产生 -wal/-shm 侧车文件，整目录拷贝即可换机）。"
-     "本系统为单用户命令行程序，所有数据库访问都在主线程一条调用栈上，事务状态用普通字段 txConnection/txDepth 即可；"
-     "executeInTransaction 支持返回值、runInTransaction 处理无返回值场景，嵌套调用以 SAVEPOINT 实现局部回滚而不影响外层事务。"
-     "数据库版本以 PRAGMA user_version 管理，MIGRATIONS 数组声明增量脚本，启动时从当前版本逐版迁移到 v4"
-     "（v1→v2 建 idx_answer_records_user_time 复合索引；v2→v3 补 users.exam_year 列；v3→v4 DROP TABLE IF EXISTS "
-     "review_reminders 清理下线子系统遗留表），每步独立事务并写入新版本号，幂等且老库数据不丢。"
-     "Main 只在 finally 里调一次 shutdown()，该方法幂等、可重复调用，关闭后再访问会自动重连。"
-     "本轮精简移除了旧版为后台提醒线程服务的全局锁与线程隔离事务状态——那些复杂度没有真实对象，删掉后行为不变、代码更少。",
+     "DbUtil（521 行）采用双重检查锁单例（volatile instance + synchronized 块），进程内共享一条 SQLite 连接；"
+     "开启 foreign_keys=ON、journal_mode=WAL、synchronous=NORMAL、busy_timeout=5000。"
+     "WAL 写前日志提升读写并发；本版本保留主菜单 [0] 干净退出，正常退出时 WAL 会 checkpoint、-wal/-shm 侧车文件随之删除"
+     "（实测正常退出后目录里只剩 mindflow.db），换机仍应先正常退出再整目录拷贝。"
+     "所有数据库访问经全局可重入公平锁（ReentrantLock dbLock + getDbLock()）串行化，贴合 SQLite 单写者语义，"
+     "BaseDao 五处操作均 lock/unlock 配对。事务状态用 ThreadLocal（txConnection/txDepth）按线程绑定，"
+     "同一事务的多步写库共用一个连接；executeInTransaction 支持返回值、runInTransaction 处理无返回值场景，"
+     "嵌套调用以 SAVEPOINT 实现局部回滚而不影响外层事务。"
+     "数据库版本以 PRAGMA user_version 管理，MIGRATIONS 数组声明增量脚本，启动时从当前版本逐版迁移到 v3"
+     "（v1 基线建 9 张表；v1→v2 清理 review_reminders 历史重复待复习记录、建 uk_review_pending 部分唯一索引"
+     "与 idx_answer_records_user_time 复合索引；v2→v3 补 users.exam_year 列），每步独立事务并写入新版本号，幂等且老库数据不丢。"
+     "review_reminders 表与 knowledge_points 一样保留但未开放完整菜单功能（Java 侧提醒功能已下线）。"
+     "Main 只在 finally 里调一次 shutdown()，该方法幂等、可重复调用且在 finally 中释放 dbLock，关闭后再访问会自动重连。",
      gcd.src_slice("util/DbUtil.java", "public <R> R executeInTransaction", "private void migrate")),
     ("3.2 控制台交互与输入健壮性",
      "ConsoleUtil 封装全部输入输出：readLine/readInt 带范围校验与重试，selectFromMenuWithBack 自动追加"
      "[0] 返回项。输入流耗尽（管道跑完、Ctrl+D）时抛 EndOfInputException，主循环捕获后优雅退出，"
      "修复了管道输入跑完后程序空转的问题。readPassword 按环境分流：有系统控制台走 MaskedPassword 掩码读取，"
      "无控制台（IDEA 运行窗口）弹独立 Swing 密码框，纯无头环境明确报错，任何情况下都不明文回显密码。"
-     "重写后的 ConsoleUtil 由 345 行精简到 122 行，删除了旧版考试日期推算等无调用方的死代码。",
+     "重写后的 ConsoleUtil 由 345 行精简到 125 行，删除了旧版考试日期推算等无调用方的死代码。",
      gcd.src_slice("util/ConsoleUtil.java", "public static String readLine",
                    "public static int readInt(String prompt, int min, int max)")),
     ("3.3 菜单架构与进程生命周期",
      "Main 只做菜单转发，业务全部下沉 Service；认证菜单与主菜单分层，异常按 Business/DataAccess/EOF "
      "三类分别隔离处理，数据访问异常不向用户暴露 SQL 细节。主菜单显示今日已做题数与考试倒计时"
-     "（考试日期由用户在「每日计划→设置考试日期」手输，输入 0 清除）。项目没有任何后台线程，"
-     "退出路径只有一条：main 的 finally 中调用一次幂等的 DbUtil.shutdown() 关闭共享连接，进程干净结束。"
-     "Main 由 473 行精简到 304 行。",
+     "（考试日期由用户在「每日计划→设置考试日期」手输，输入 0 清除）。定时提醒子系统下线后项目没有后台线程，"
+     "认证菜单与主菜单 [0] 干净退出：main 的 finally 中调用一次幂等的 DbUtil.shutdown() 关闭共享连接并释放 dbLock，"
+     "WAL 随之 checkpoint、侧车文件删除，进程干净结束。Main 由 473 行重构到 307 行。",
      gcd.src_slice("Main.java", "public static void main", "private static boolean showAccountMenu")),
     ("3.4 构建脚本与跨平台工程规范",
      "build.sh 提供 compile/test/run/clean 四个子命令并校验 JDK 21；编译前清理陈旧 class 目录，"
@@ -131,20 +148,20 @@ HU_SECTIONS = [
     ("3.1 测试体系设计",
      "测试分两层：单元测试覆盖判分策略、工厂、实体、密码工具、JSON、时间戳、CSV 导出等纯逻辑；"
      "集成测试基于 @TempDir 临时 SQLite 库覆盖 DAO 与事务的真实行为，互不污染。密码测试通过系统属性把 "
-     "PBKDF2 迭代数降到 1000 保证秒级跑完，生产默认 210000。共 12 个测试类 147 个用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 145 个，需要时用 test-ui 显式运行），"
+     "PBKDF2 迭代数降到 1000 保证秒级跑完，生产默认 210000。共 12 个测试类 146 个用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 144 个，需要时用 test-ui 显式运行），"
      "./build.sh test 或 .\\build.ps1 test 一键执行。",
      None),
     ("3.2 DAO 集成测试",
-     "原子性测试对同一用户同一题目连续 40 次调用错题本 UPSERT，断言最终只有 1 行且错次精确累加，"
-     "验证 ON CONFLICT DO UPDATE 单语句的原子性（应用为单用户单线程，共享单连接不跨线程使用，"
-     "故以高频重复写入替代旧版多线程测试）；事务测试验证异常整体回滚与 savepoint 局部回滚；"
+     "并发原子性测试用 8 个线程 × 每线程 5 次同时对同一用户同一题目调用错题本 UPSERT（CountDownLatch 同发令），"
+     "断言最终只有 1 行且错次精确累加到 40——全局公平锁串行化访问 + ON CONFLICT DO UPDATE 单语句原子性共同保证并发下无重复行；"
+     "事务测试验证异常整体回滚与 savepoint 局部回滚；"
      "掌握度流转测试验证答错收录→标记已掌握→重做跳过→再答错重新计入的完整闭环；"
      "打卡测试构造断档日期验证连续 streak 语义（countStreak 在 DAO 层实现并有 4 项测试覆盖，界面入口未开放）；"
-     "shutdown 幂等与自动重连测试连续关闭两次后再访问，验证退出路径安全；"
-     "死表清理测试断言 review_reminders 表不存在且库版本迁移到最新；"
-     "老库升级测试把库降回 v2 后重开，验证自动升级到 v4 且账号/题目/记录全保留。",
+     "shutdown 释放 dbLock 回归测试连续关闭两次后断言 holdCount 归零、tryLock 成功，杜绝漏放锁导致进程无法退出；"
+     "shutdown 后自动重连测试验证关闭后再访问安全重建连接；"
+     "老库升级测试把库降回 v2 后重开，验证自动升级到 v3 且账号/题目/记录全保留。",
      test_slice("dao/DbIntegrationTest.java",
-                   "void repeatedAddOrUpdateShouldStayAtomicWithoutDuplicateRows",
+                   "void concurrentAddOrUpdateShouldNotCreateDuplicateRows",
                    "void summaryShouldReturnTotalAndUnresolvedInOneQuery")),
     ("3.3 安全专项测试",
      "密码测试验证 PBKDF2 自描述格式、同密码两次哈希因盐不同而不同、错误密码与篡改哈希拒绝、"
@@ -155,7 +172,7 @@ HU_SECTIONS = [
      + "\n" + test_slice("util/FileExportUtilTest.java", "void formulaLeadingEqualsShouldBeNeutralized",
                             "void normalTextShouldStayUntouched")),
     ("3.4 用例编制与冒烟测试",
-     "编制 18 份功能测试用例（含错题本驱动复习、三环境密码掩码输入、老库 v2→v4 无损迁移、LIKE 转义、"
+     "编制 18 份功能测试用例（含错题本驱动复习、三环境密码掩码输入、老库 v2→v3 无损迁移、LIKE 转义、"
      "CSV 公式注入步骤），执行端到端冒烟：注册（含考研目标信息）→121 道示例题→答题→错题本→统计→"
      "每日计划与考试倒计时全链路，验证旧账号透明升级与管道输入耗尽后干净退出。"
      "实验报告与开发文档中的终端输出均用当前版本程序在真实伪终端重新录制（/tmp/mfdemo）。",
@@ -163,7 +180,7 @@ HU_SECTIONS = [
 ]
 
 TEST_CLASS_TABLE = [
-    ["DbIntegrationTest", "41", "DAO/事务/UPSERT原子性/掌握度流转/打卡/迁移（临时库集成）"],
+    ["DbIntegrationTest", "40", "DAO/事务/8线程并发UPSERT/dbLock释放/掌握度流转/打卡/迁移（临时库集成）"],
     ["PasswordUtilTest", "17", "PBKDF2 往返、旧格式兼容、长度策略"],
     ["FillBlankGradingTest", "21", "多空判分、等价答案、全角分隔符、(should) 可选词、空白归一、JSON 容错"],
     ["FileExportUtilTest", "12", "BOM、公式注入中和、文件名净化"],
@@ -194,15 +211,16 @@ RESULTS = {
 
 REFLECTIONS = {
     "何冠宇": [
-        "作为项目经理，这次最大的收获是学会识别并移除\"无对象的复杂度\"。旧版为了一个后台提醒线程，"
-        "给 DbUtil 配了全局锁、线程隔离的事务状态和退出钩子的死锁规避逻辑；线程下线之后这些设施全部成了负债——"
-        "单用户命令行程序的所有数据库访问都在主线程一条调用栈上，根本不存在需要串行化的并发。"
-        "删掉它们改用共享单连接+普通字段事务状态后，行为一点没变，DbUtil 从 521 行减到 371 行，"
-        "Main 从 473 行减到 304 行，147 个测试照样全绿。架构要为真实场景服务，而不是为想象中的场景预付复杂度。",
+        "作为项目经理，这次最大的收获是把\"精简\"的边界划清楚：真正该下线的是没有用户的定时提醒子系统和登录失败锁定，"
+        "而 DbUtil 的并发设施要保留——进程内共享单连接 + 全局可重入公平锁串行化数据库访问，贴合 SQLite 单写者语义；"
+        "ThreadLocal 事务状态让同一事务的多步写库共用一个连接，SAVEPOINT 嵌套局部回滚语义完整。"
+        "本轮实际动手的是菜单重构（Main 473→307 行）、ConsoleUtil 瘦身（345→125 行）与注册即时密码校验，"
+        "DbUtil 保持 521 行稳定不动，默认 144 个测试全绿（总 146）。架构演进要区分\"删功能\"和\"删保障\"，后者不能顺手带走。",
         "跨平台工程治理是另一课：build.ps1/start.cmd 让 Windows 双击即可运行，双构建链强制 UTF-8 避免中文乱码；"
-        ".gitattributes 统一行尾消除了 Mac↔Windows 协作时\"整文件每行都改了\"的假 diff；数据库改用 DELETE 日志模式后"
-        "不再产生侧车文件，整目录拷贝即可换机。schema 无损迁移也经过实测：v2 老库（4账号/484题/2条记录）"
-        "自动升级到 v4，数据一条不丢。分层和单例让五个人并行开发互不踩踏，增量提交让每个缺陷修复都有据可查。",
+        ".gitattributes 统一行尾消除了 Mac↔Windows 协作时\"整文件每行都改了\"的假 diff。WAL 日志提升读写并发，"
+        "配合主菜单 [0] 干净退出，正常退出时 checkpoint 会把 -wal/-shm 侧车文件一并删除（实测只剩 mindflow.db），"
+        "换机前先正常退出再拷目录即可。schema 无损迁移也经过实测：v2 老库（4账号/484题/2条记录）"
+        "自动升级到 v3，数据一条不丢。分层和单例让五个人并行开发互不踩踏，增量提交让每个缺陷修复都有据可查。",
         "不足是控制台交互的容错还可以更细，后续想给菜单加输入历史与快捷键。",
     ],
     "杨雨鸿": [
@@ -224,8 +242,8 @@ REFLECTIONS = {
         "错题重做用 findByIds 单条 IN 查询批量取题，100 条错题不再发 100 次 SQL——性能问题往往藏在\"每条都查一次\"的习惯里。",
     ],
     "李冰鑫": [
-        "错题本的 TOCTOU 竞态是这次最隐蔽的 bug：先查后写在单次调用下永远正确，重复写入一多就撞 UNIQUE 约束。"
-        "换成 SQLite 原生 UPSERT 一条语句解决，40 次重复写入测试断言仍只有 1 行、错次精确累加，"
+        "错题本的 TOCTOU 竞态是这次最隐蔽的 bug：先查后写在单次调用下永远正确，并发写入一多就撞 UNIQUE 约束。"
+        "换成 SQLite 原生 UPSERT 一条语句解决，8 线程 × 5 次并发写入测试断言仍只有 1 行、错次精确累加到 40，"
         "让我记住\"原子性要交给数据库，不要靠应用层自觉\"。",
         "复习功能这轮想明白了一件事：与其维护一套定时提醒的排期机器，不如把错题本本身做扎实——"
         "答错自动收录、掌握度 0–3 分级、标记已掌握后重做跳过、再答错重新计入，闭环短、状态少、每一步都有测试盯着。"
@@ -235,14 +253,15 @@ REFLECTIONS = {
         "三环境密码掩码输入也让我体会到\"任何情况下都不明文回显\"要落到每个运行环境去验证。",
     ],
     "胡娉睿": [
-        "从 41 个用例补到 147 个的过程让我理解测试的价值不在数量而在\"敢不敢改代码\"：有了临时库集成测试，"
-        "开发同学改 DAO 时几秒就知道有没有改坏事务和原子写入行为。本轮大精简（src 从 7707 行减到 6386 行）"
-        "敢动手，正是因为 147 个用例在后面兜底。",
-        "原子性测试的设计花了心思：应用已是单用户单线程，共享单连接不跨线程使用，旧的多线程测试没有真实对象，"
-        "改成 40 次重复写入断言唯一性和计数准确，测的是 UPSERT 本身的语义而不是想象中的并发。"
-        "shutdown 幂等与自动重连、死表清理与迁移到最新版本的回归测试，则把本轮精简的每个行为变化都固化成了永久防线。",
+        "用例扩充到 146 个（默认执行 144）的过程让我理解测试的价值不在数量而在\"敢不敢改代码\"：有了临时库集成测试，"
+        "开发同学改 DAO 时几秒就知道有没有改坏事务和原子写入行为。本轮精简（src 从 7707 行减到 6534 行）"
+        "敢动手，正是因为这 146 个用例在后面兜底。",
+        "并发原子性测试的设计花了心思：8 个线程用 CountDownLatch 同发令、各写 5 次同一道错题，"
+        "断言最终只有 1 行且错次精确等于 40——全局公平锁把访问串行化，UPSERT 保证单语句原子，两层保障缺一不可。"
+        "shutdown 释放 dbLock 的回归（holdCount 归零、tryLock 成功）与关闭后自动重连测试，"
+        "则把退出路径的每个关键行为都固化成了永久防线。",
         "冒烟测试抓到的崩溃级缺陷（EOF 空转）是单元测试覆盖不到的——端到端跑一遍真实程序，"
-        "永远值得花在交付前的最后半小时。老库 v2→v4 无损升级实测（4账号/484题/2条记录全保留）也让我确认："
+        "永远值得花在交付前的最后半小时。老库 v2→v3 无损升级实测（4账号/484题/2条记录全保留）也让我确认："
         "迁移脚本写得再漂亮，不如拿真实旧库开一遍。",
     ],
 }
@@ -297,7 +316,9 @@ def gen_personal(name, sections, commits):
     mods = [m for m, o in gcd.OWNER.items() if o == name]
     gcd.body(doc, "负责模块：" + "、".join(mods) + "。")
     gcd.body(doc, "以下提交记录按改动文件归属整理，列出本人参与的全部 git 提交"
-                  "（含历史提交；已下线模块的文件按当时归属计入，不代表现存功能）：",
+                  "（含历史提交；已下线模块的文件按当时归属计入，不代表现存功能。"
+                  "提交说明为当时的历史记录、逐字保留：其中提及的 schema v4/清理死表等中间态方案"
+                  "后续已回退，现行口径以正文为准——schema v3、9 张表，DbUtil 并发设施保留）：",
              indent=False)
     rows = [[h, s, "、".join(os.path.basename(f) for f in fs[:4]) + (" 等" if len(fs) > 4 else "")]
             for h, s, fs in commits]
@@ -342,6 +363,6 @@ if __name__ == '__main__':
         elif name == "胡娉睿":
             sections = HU_SECTIONS
         else:
-            sections = [(t, logic, snip) for t, o, logic, snip in lab_by_owner[name]]
+            sections = [(t, align_lab_logic(logic), snip) for t, o, logic, snip in lab_by_owner[name]]
         gen_personal(name, sections, commits[name])
     print("全部完成")

@@ -22,7 +22,7 @@ SUMMARY = """今天是 MindFlow 考研复习系统课程设计的第二轮集中
 具体任务包括：
 （1）合入组员在 Windows 端完成的精简版代码，逐项核对真实改动量（表面 +6509/-8094，忽略行尾后实际 +879/-2297），剔除纯 CRLF 转换造成的假 diff；
 （2）下线艾宾浩斯定时复习提醒子系统（后台线程 + Service + DAO + Model + review_reminders 表），复习改由错题本驱动；
-（3）摘掉 DbUtil 中为已删除后台线程服务的全局 ReentrantLock、ThreadLocal 事务状态与退出钩子死锁规避逻辑，事务与嵌套 SAVEPOINT 语义完整保留；
+（3）数据库层曾试做过一版 DbUtil 瘦身，最终按用户要求整体照抄组员 V2.0：全局公平 ReentrantLock、ThreadLocal 事务绑定、双重检查锁单例与 WAL 全部保留，事务与嵌套 SAVEPOINT 语义不变；
 （4）数据库层最终按用户要求照抄组员 V2.0：DbUtil 521 行、BaseDao 242 行、schema.sql 9 张表、版本 v3（v2 清理 review_reminders 重复并建 uk_review_pending 与今日统计索引，v3 补 users.exam_year）；
 （5）补齐 Windows 构建链 build.ps1 / start.cmd，新增三环境自适应密码掩码输入（终端星号 / IDEA 弹框 / 无头明确报错）；
 （6）新增 .gitattributes 统一仓库行尾；日志模式保持 V2.0 的 WAL，靠保留的「主菜单 0 干净退出」在退出时 checkpoint 并清掉侧车文件；
