@@ -52,11 +52,24 @@ final class PasswordDialog {
                 null, new Object[]{confirm, "取消"}, confirm);
         JDialog dialog = pane.createDialog("MindFlow - " + prompt);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        // 置顶 + 自动请求焦点 + 居中：从 IDEA 运行窗口切过来时密码框能直接抢到焦点，
+        // 不需要用户先点一下窗口再点输入框。
+        dialog.setAlwaysOnTop(true);
+        dialog.setAutoRequestFocus(true);
+        dialog.setLocationRelativeTo(null);
         input.addActionListener(event -> pane.setValue(confirm));
         dialog.addWindowListener(new WindowAdapter() {
             @Override
             public void windowOpened(WindowEvent event) {
-                input.requestFocusInWindow();
+                dialog.toFront();
+                dialog.requestFocus();
+                SwingUtilities.invokeLater(input::requestFocusInWindow);
+            }
+
+            @Override
+            public void windowActivated(WindowEvent event) {
+                // 窗口被重新激活（例如切走再切回）时把焦点还给密码框
+                SwingUtilities.invokeLater(input::requestFocusInWindow);
             }
         });
 

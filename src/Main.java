@@ -209,7 +209,12 @@ public class Main {
         ConsoleUtil.printHeader(subject.getName() + "题库");
         switch (ConsoleUtil.selectFromMenuWithBack("查看题目", "添加题目", "搜索题目")) {
             case 1 -> questions.listQuestions(subjectId);
-            case 2 -> questions.addQuestionInteractive(subjectId);
+            case 2 -> {
+                // 中途取消添加时直接回上级菜单，不再多一次「按回车返回」
+                if (!questions.addQuestionInteractive(subjectId)) {
+                    return;
+                }
+            }
             case 3 -> {
                 String keyword = ConsoleUtil.readLine("搜索关键词");
                 if (keyword.isEmpty()) {

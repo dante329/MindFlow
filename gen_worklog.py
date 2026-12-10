@@ -40,14 +40,14 @@ WORK = [
 3. 负责考试年份与考试日期口径核实：注册可选填四位 exam_year 并持久化（v3 迁移），考试日期由用户在「每日计划 → 设置考试日期」手输（输入 0 清除），主菜单显示倒计时；确认当前版本已无「按年份自动推算初试日期」逻辑，并据此修正全部文档；
 4. 负责账号管理（改资料 / 改密码 / 删除账号）与外键级联清理的端到端验证。"""),
     ("张艾嘉", """1. 负责题库管理与答题练习模块在精简后的功能核对：随机刷题 / 只做未做题 / 按题型练习（选择、判断、填空）/ 重做错题四种方式，与 Main.practice() 和 wrongBook() 的真实菜单一致；
-2. 负责判分策略与工厂的回归确认：GradingStrategy 三实现 + GradingStrategyFactory 分发、QuestionFactory 按题型构造，134 项测试中判分相关用例全绿；
+2. 负责判分策略与工厂的回归确认：GradingStrategy 三实现 + GradingStrategyFactory 分发、QuestionFactory 按题型构造，147 项测试中判分相关用例全绿；
 3. 负责示例题库口径核实：代码内置 121 道（选择 70 + 判断 36 + 填空 15），首次使用自动导入，明确为课程演示用示例题、非官方真题库；
 4. 负责「只做未做题」与题目搜索（LIKE 通配符转义）的用例补充与文档对齐。"""),
     ("李冰鑫", """1. 负责错题本驱动复习机制的实现说明与验证：答错自动收录（原子 UPSERT 累计错次、掌握度清零）、查看错题详情与解析、标记已掌握（mastery_level 置 3）、重做跳过已掌握、再次答错重新计入；
 2. 负责把原「8 线程并发 UPSERT」集成测试改写为「40 次重复写入原子性」测试：应用已无并发场景，共享单连接跨线程使用本身不安全，保留并发测试会误导；新测试断言同一 (user_id, question_id) 始终只有 1 行、错次精确累加到 40；
 3. 负责密码安全输入模块（本轮新增）：MaskedPassword（Windows 走 PowerShell [Console]::ReadKey 子进程，Unix 走 stty -echo -icanon + /dev/tty）、PasswordDialog（System.console() 不可用时弹 Swing 密码框）、ConsoleUtil.readPassword 按环境分流；并在 macOS 真实伪终端下实测注册全程显示星号、流程走通；
 4. 负责每日计划、学习统计与 CSV 导出的口径核对：今日目标 / 进度 / 最近 7 天 / 考试倒计时，统计面板与最近 20 条答题记录回看；明确 DailyPlanDao.countStreak() 属「DAO 层已实现并有 4 项测试覆盖、界面入口未开放」，不作为已交付打卡面板介绍。"""),
-    ("胡娉睿", """1. 负责测试体系在精简后的重建与稳定性验证：10 个测试类共 134 项用例全部通过（DbIntegrationTest 41、PasswordUtilTest 17、FillBlankGradingTest 16、FileExportUtilTest 12、JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、ChoiceGradingTest 7、QuestionTest 6、GradingStrategyFactoryTest 4），连续三次运行结果一致；
+    ("胡娉睿", """1. 负责测试体系在精简后的重建与稳定性验证：12 个测试类共 147 项用例全部通过（DbIntegrationTest 41、PasswordUtilTest 17、FillBlankGradingTest 21、FileExportUtilTest 12、JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、ChoiceGradingTest 7、MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordDialogTest 2），连续多次运行结果一致；
 2. 负责删除失效测试与补充新测试：移除 LoginAttemptGuardTest、艾宾浩斯七阶段推进断言、shutdown 锁释放断言；新增 shutdown 幂等与自动重连测试、死表清理与迁移到最新版本校验；
 3. 负责端到端冒烟验证（临时库）：建库迁移到 v4 → 注册（含院校/专业/考试年份）→ 登出 → 登录 → 导入 121 题 → 随机抽题 → 判分 → 错题 UPSERT → 标记已掌握 → 考试倒计时 → 今日目标 → 事务回滚 → 嵌套 SAVEPOINT → shutdown 幂等重连 → 删账号级联清零，全链路通过；
 4. 负责录制真实演示素材供文档引用：在伪终端中录制注册、刷题与错题本、每日计划、账号管理与导出四段会话 transcript，以及完整测试输出；

@@ -477,7 +477,7 @@ def main():
         ['密码算法', 'PBKDF2WithHmacSHA256（JDK SecretKeyFactory 实现）'],
         ['日志组件', '自研 LogUtil（纯JDK实现，支持级别与{}占位符）'],
         ['JSON解析', '自研 JsonUtil 轻量解析器（不引入Gson/Jackson）'],
-        ['测试框架', 'JUnit 5（junit-platform-console-standalone 1.10.3），134个用例全部通过'],
+        ['测试框架', 'JUnit 5（junit-platform-console-standalone 1.10.3），147个用例全部通过'],
         ['交互方式', '控制台命令行界面（Console UI），密码输入三环境自适应掩码'],
         ['字符编码', 'UTF-8（构建脚本强制 -Dfile.encoding/-Dstdout.encoding/-Dstderr.encoding=UTF-8）'],
     ]
@@ -646,7 +646,7 @@ def main():
     
     add_body_paragraph(doc, '4、按题型练习功能：让用户选择题型（选择题/判断题/填空题），通过QuestionDao.findRandomByType()随机抽取指定科目下该题型的题目进入作答流程。')
     
-    add_body_paragraph(doc, '5、策略模式判分功能：每道题作答后，通过GradingStrategyFactory.getStrategy(typeCode)获取对应的判分策略。选择题使用ChoiceGrading进行大小写不敏感的字母比较；判断题使用TrueFalseGrading进行T/F匹配（兼容"对/错、正确/错误"中文输入）；填空题使用FillBlankGrading基于自研JsonUtil解析多空答案——正确处理值中含逗号/冒号、转义引号等边界场景（旧实现按逗号裸拆JSON会误判），并支持以"/"分隔的等价答案（如"rains / should rain"任一匹配即判对），用户多空答案用分号分隔。判分结果以布尔值返回，答完立即显示对错、正确答案与解析。')
+    add_body_paragraph(doc, '5、策略模式判分功能：每道题作答后，通过GradingStrategyFactory.getStrategy(typeCode)获取对应的判分策略。选择题使用ChoiceGrading进行大小写不敏感的字母比较；判断题使用TrueFalseGrading进行T/F匹配（兼容"对/错、正确/错误"中文输入）；填空题使用FillBlankGrading基于自研JsonUtil解析多空答案——正确处理值中含逗号/冒号、转义引号等边界场景（旧实现按逗号裸拆JSON会误判），并支持以半角"/"或全角"／"分隔的等价答案（如"rains / should rain"任一匹配即判对）；标准答案写作"(should) start"时同时接受"start"与"should start"，半角()与全角（）括号均支持，而数学表达式中的括号（如"f(x):x>0"）不会被误当作可选词，有专门用例守护。用户多空答案用分号分隔，半角";"与全角"；"均可；比较前统一折叠多余空白（含全角空格\u3000）并按Locale.ROOT转小写，避免土耳其语等区域设置造成的大小写折叠差异。正确答案展示会列出该空全部等价写法并标注"任选一个"。判分结果以布尔值返回，答完立即显示对错、正确答案与解析。')
     
     add_body_paragraph(doc, '6、答题记录保存功能：每道题作答完毕后，recordAnswer()方法在DbUtil.executeInTransaction()开启的单个事务内完成两件事：创建AnswerRecord对象（用户ID、题目ID、用户答案、是否正确、用时毫秒数）写入answer_records表；联动更新错题本。事务保证了"有答题记录必有对应错题状态"的一致性，中途异常整体回滚。这些记录是学习统计和错题追踪的数据基础。')
     
