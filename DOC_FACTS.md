@@ -127,12 +127,12 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 - 换机：正常退出后整目录拷贝（含 `mindflow.db`）即可；因为改成 DELETE 日志模式，没有侧车文件残留
 - 打包发别人时**不要带 `mindflow.db`**
 
-## 9. 关键文件行数（写文档时以此为准，必要时自己 wc -l 复核）
+## 9. 关键文件行数（⚠️ DbUtil/BaseDao/schema 部分已被第 16 节取代，以第 16 节为准）
 
-- `src/Main.java` **304** 行（原 473）
-- `src/util/ConsoleUtil.java` **122** 行（原 345；含无头环境提示修正）
-- `src/util/DbUtil.java` **371** 行（原 521）
-- `src/dao/BaseDao.java` **222** 行（原 242）
+- `src/Main.java` **307** 行（原 473）
+- `src/util/ConsoleUtil.java` **125** 行（原 345；含三环境分流与无头提示修正）
+- `src/util/DbUtil.java` ~~371 行~~ → **521 行**（已照抄 V2.0，见第 16 节）
+- `src/dao/BaseDao.java` ~~222 行~~ → **242 行**（已照抄 V2.0，见第 16 节）
 - 新增 `src/util/MaskedPassword.java` 123 行、`src/util/PasswordDialog.java` 79 行
 
 ## 10. 测试覆盖（147 项）
@@ -173,7 +173,7 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 
 1. **「按考研年份自动推算 12 月最后一个周六」的逻辑已不存在。**
    旧版 `ConsoleUtil`（345 行）里有 `calcLastSaturdayOfDecember` / `readExamDate`；
-   组员重写后的 `ConsoleUtil`（现 122 行）已删除这些方法，全 `src/` 搜索无任何日期推算代码。
+   组员重写后的 `ConsoleUtil`（现 125 行）已删除这些方法，全 `src/` 搜索无任何日期推算代码。
    当前真实行为：注册时可选填四位 `exam_year` 并持久化；**考试日期由用户在「每日计划 → 设置考试日期」手输**，
    主菜单据此显示倒计时。不要写「智能推算考试日期」「自动算出初试时间」。
 
@@ -181,7 +181,8 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 
 3. **src/ 已处于最终稳定态**，不会再被回退。此前短暂出现的旧版 DbUtil/BaseDao/Main/schema
    是父 agent 为拆分语义 commit 做的临时两阶段还原，现已结束。当前权威行数：
-   `DbUtil` 371、`BaseDao` 222、`Main` 304、`ConsoleUtil` 122、`schema.sql` 136 行，schema v4，147 测试全绿。
+   （本条为第二轮历史快照，已被第 16 节取代）当时：DbUtil 371、BaseDao 222、schema v4。
+   **现行权威值见第 16 节**：DbUtil 521、BaseDao 242、schema.sql 149 行 / 9 表、v3、Main 307、ConsoleUtil 125、默认 144 测试全绿。
 
 ## 14. 吸收组员 V2.0 包的六项增量（2026-12-10 第二轮，已完成）
 
@@ -242,3 +243,66 @@ MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordD
 
 程序本身在 IDEA 里运行时弹密码框是**预期行为**（无系统控制台，避免明文回显），
 在系统终端里运行则走星号掩码、不弹任何窗口。
+
+## 16. 【最新权威口径】DbUtil / BaseDao / schema 已照抄 V2.0（2026-12-10 第三轮）
+
+用户明确要求「抄」。**第 2、3、9 节中关于 DbUtil 瘦身、schema v4、8 张表、DELETE 日志的表述全部作废**，
+以本节为准。第 14 节「未采纳项」里关于 DbUtil / schema 的两条也作废。
+
+### 现在的事实（与 V2.0 完全一致）
+
+| 项 | 当前值 |
+|---|---|
+| `src/util/DbUtil.java` | **521 行**，与 V2.0 逐字一致 |
+| `src/dao/BaseDao.java` | **242 行**，与 V2.0 逐字一致 |
+| `src/resources/schema.sql` | **149 行 / 9 张表**，与 V2.0 逐字一致 |
+| schema 版本 | **v3**（`BASELINE_VERSION=1` + 2 个迁移） |
+| 表数量 | **9 张**：users / subjects / knowledge_points / questions / answer_records / wrong_questions / daily_plans / study_sessions / **review_reminders** |
+| 并发设施 | **保留**：全局公平 `ReentrantLock dbLock`、`ThreadLocal<Connection> txConnection`、`ThreadLocal<Integer> txDepth`、`getDbLock()`；BaseDao 五处 lock/unlock |
+| 单例 | **双重检查锁**（volatile instance + synchronized 块） |
+| 日志模式 | **WAL**（`journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000`、`foreign_keys=ON`） |
+| 死 API | `close()` / `isManaged()` / `inTransaction()` / `executeUpdate()` **保留**（V2.0 原样） |
+| `splitStatements` | V2.0 的 49 行引号/注释感知版本 |
+
+迁移表（**只有两级**）：
+
+| 版本 | 变更 |
+|---|---|
+| v1 | schema.sql 基线建表（9 张表） |
+| v2 | 清理 review_reminders 历史重复待复习记录；建 `uk_review_pending` 部分唯一索引（`WHERE is_reviewed=0`）；建 `idx_answer_records_user_time` 复合索引 |
+| v3 | `users` 增加 `exam_year` 列（CHECK 1000–9999） |
+
+**`review_reminders` 表仍然存在**（Java 侧提醒功能已删除，表作为遗留结构保留）。
+文档口径：该表与 `knowledge_points` 一样属「保留但未开放完整菜单功能」，**不要说它已被删除或已被 v4 迁移清理**。
+`uk_review_pending` 索引**存在**。
+
+### 测试口径
+
+- 默认 `./build.sh test`：**144 个用例全绿**（与 V2.0 的 144 一致）
+- 集成测试恢复 V2.0 原样：**8 线程 × 5 次并发 UPSERT**（锁已恢复，该测试重新成立）、
+  **shutdown 释放 dbLock 回归**（断言 holdCount 归零、tryLock 成功）
+- 我此前新增的「死表清理校验」「40 次重复写入原子性」「shutdown 幂等无残留」**已移除**（与 V2.0 对齐）
+- `MainNavigationTest` 6 个用例保留（按本版本「0 能退出」语义），`PasswordDialogTest` 2 个标 ui 默认排除
+- 分类明细：DbIntegrationTest 40、FillBlankGradingTest 21、PasswordUtilTest 17、FileExportUtilTest 12、
+  JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、ChoiceGradingTest 7、
+  MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordDialogTest 2 = **146 总计**，
+  默认执行 **144**（排除 2 个 UI）
+
+### 仍然保留的 bug 修复（这些文件与 V2.0 不同，是故意的）
+
+只剩 6 个 java 文件有差异：`Main.java`、`ConsoleUtil.java`、`PasswordDialog.java`、
+`QuestionService.java`（仅注释）、`MainNavigationTest.java`、`PasswordDialogTest.java`。
+对应四件事：
+1. 密码输入三环境自适应（终端星号 / IDEA 弹框 / 无头明确报错），**不采纳无条件弹框**
+2. 主菜单与认证菜单 `[0]` **干净退出**，finally 调幂等 shutdown()，**不采纳「只能 Ctrl+C」**
+3. 顶层菜单标签「退出」且无默认值，子菜单标签「返回」，**不采纳「返回主菜单」误标**
+4. 注册时输完密码即时校验强度
+
+**副作用说明（可以写进文档当作优点）**：因为保留了干净退出路径，WAL 在正常退出时会被 checkpoint，
+`-wal`/`-shm` 侧车文件随之删除——实测正常跑完并退出后目录里只剩 `mindflow.db`。
+所以「WAL 会留侧车导致换机漏拷」的风险在本版本被退出路径兜住了；但**仍要强调先正常退出再拷目录**。
+
+### 代码规模
+
+src **6534 行 / 49 文件**（以实际 wc -l 为准），test 12 个类。
+61 个 java 文件中 **55 个与 V2.0 逐字一致**。

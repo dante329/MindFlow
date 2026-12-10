@@ -417,7 +417,7 @@ def main():
     add_heading(doc, '1.2 背景', level=2)
     add_body_paragraph(doc, '随着考研竞争日益激烈，考生对高效、科学的备考工具需求不断增长。传统的纸质资料和简单的刷题App已难以满足考生个性化、系统化复习的需求。MindFlow考研备考复习系统正是在这一背景下开发的，它致力于为广大考研学子提供一个集题库管理、智能练习、错题追踪、每日计划和学习统计于一体的综合性备考平台。')
     add_body_paragraph(doc, '该系统采用Java语言开发，基于控制台交互界面，使用SQLite作为嵌入式数据库，具有部署简单、运行轻量、数据安全等特点，macOS、Linux、Windows三个平台均可运行。系统核心功能涵盖用户管理、科目管理、题库管理、答题练习、错题本、每日计划、学习统计七大模块，并运用了工厂模式、策略模式、模板方法模式等多种面向对象设计模式，确保了代码的高内聚低耦合。')
-    add_body_paragraph(doc, 'MindFlow系统的复习由错题本驱动：答错的题目自动进入错题本并累计错误次数，用户可以随时重做未掌握的错题，也可以手动标记"已掌握"；重做时跳过已掌握题目，再次答错则重新计入待重做列表。整个系统为单线程命令行程序，没有任何后台线程或常驻调度线程，为聚焦课堂讲解与现场演示，在保留全部核心功能的前提下移除了无对象的复杂度。')
+    add_body_paragraph(doc, 'MindFlow系统的复习由错题本驱动：答错的题目自动进入错题本并累计错误次数，用户可以随时重做未掌握的错题，也可以手动标记"已掌握"；重做时跳过已掌握题目，再次答错则重新计入待重做列表。整个系统为单用户命令行程序，没有任何后台线程或常驻调度线程；数据层保留进程内共享单连接与全局可重入公平锁，串行化所有数据库访问。为聚焦课堂讲解与现场演示，本版本下线了定时复习提醒子系统的Java代码（服务类、DAO、模型与后台线程包），复习改由错题本驱动。')
     
     add_heading(doc, '1.3 参考资料', level=2)
     refs = [
@@ -477,14 +477,14 @@ def main():
         ['密码算法', 'PBKDF2WithHmacSHA256（JDK SecretKeyFactory 实现）'],
         ['日志组件', '自研 LogUtil（纯JDK实现，支持级别与{}占位符）'],
         ['JSON解析', '自研 JsonUtil 轻量解析器（不引入Gson/Jackson）'],
-        ['测试框架', 'JUnit 5（junit-platform-console-standalone 1.10.3），147个用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 145 个，需要时用 test-ui 显式运行）全部通过'],
+        ['测试框架', 'JUnit 5（junit-platform-console-standalone 1.10.3），共146个用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 144 个，需要时用 test-ui 显式运行）全部通过'],
         ['交互方式', '控制台命令行界面（Console UI），密码输入三环境自适应掩码'],
         ['字符编码', 'UTF-8（构建脚本强制 -Dfile.encoding/-Dstdout.encoding/-Dstderr.encoding=UTF-8）'],
     ]
     add_table_with_data(doc, ['项目', '说明'], env_data)
 
     add_body_paragraph(doc, '构建与跨平台说明：macOS/Linux下执行./build.sh run（或test/compile/clean，默认动作为编译+测试）；Windows下双击start.cmd即可启动，或执行powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\build.ps1 run，也可用-JdkHome参数指定JDK 21路径。build.ps1的动作集合与build.sh一致（all/compile/test/run/clean），会校验JDK版本不低于21、校验lib/依赖齐全，清理产物时防路径穿越与符号链接。两个脚本都强制UTF-8编码参数，中文跨平台不乱码；JUnit的--class-path不展开lib/*通配符，两个脚本都显式列出每个jar。依赖jar随仓库提供在lib/目录：sqlite-jdbc 3.46.1.0、slf4j-api 2.0.16、slf4j-nop 2.0.16、junit-platform-console-standalone 1.10.3；其中SLF4J jar为历史遗留，当前代码不依赖，日志走手写util/LogUtil。技术约束：只用Java SE 21标准库+原生JDBC，无Spring/MyBatis/连接池/Gson/jBCrypt/Maven/Gradle。')
-    add_body_paragraph(doc, '仓库卫生与行尾统一：新增.gitattributes统一行尾——仓库内一律LF（* text=auto eol=lf），.java/.sql/.md/.txt/.py/.sh/.json/.xml/.iml强制LF，.cmd/.bat/.ps1强制CRLF（cmd.exe解析需要），jar/db/docx/pptx/png/zip标记binary不做转换，消除Mac与Windows协作时"整文件每行都改了"的假diff。mindflow.db及其日志侧车文件、exports/、*.docx、提交版/均在.gitignore中。换机迁移：正常退出后整目录拷贝（含mindflow.db）即可，数据库采用DELETE日志模式，没有侧车文件残留；打包发给他人时不要携带mindflow.db。')
+    add_body_paragraph(doc, '仓库卫生与行尾统一：新增.gitattributes统一行尾——仓库内一律LF（* text=auto eol=lf），.java/.sql/.md/.txt/.py/.sh/.json/.xml/.iml强制LF，.cmd/.bat/.ps1强制CRLF（cmd.exe解析需要），jar/db/docx/pptx/png/zip标记binary不做转换，消除Mac与Windows协作时"整文件每行都改了"的假diff。mindflow.db及其-wal/-shm/-journal日志侧车文件、exports/、*.docx、提交版/均在.gitignore中。换机迁移：数据库采用WAL日志模式，运行期间会产生-wal/-shm侧车文件；本版本保留了主菜单[0]干净退出路径，正常退出时WAL会checkpoint、侧车文件随之删除（实测正常退出后目录里只剩mindflow.db），因此务必先正常退出再整目录拷贝（含mindflow.db）换机，Mac/Linux/Windows通用；打包发给他人时不要携带mindflow.db。')
     
     doc.add_page_break()
     
@@ -531,7 +531,7 @@ def main():
     add_body_paragraph(doc, '表现层（Console UI）：由Main.java中的菜单驱动循环构成，负责接收用户输入、调用业务服务、格式化输出结果。该层不包含任何业务逻辑，仅作为用户与系统交互的入口。')
     add_body_paragraph(doc, '业务逻辑层（Service）：包含UserService、SubjectService、QuestionService、QuizService、WrongBookService、PlanService、StatisticsService共7个核心服务类，以及SampleDataService辅助服务（首次使用自动导入121道示例题）。每个服务类采用单例模式（Singleton），通过getInstance()方法获取实例，确保全局状态一致性。业务逻辑层负责业务流程编排、数据校验、异常处理和跨模块协调。')
     add_body_paragraph(doc, '数据访问层（DAO）：包含UserDao、SubjectDao、QuestionDao、AnswerRecordDao、WrongQuestionDao、DailyPlanDao、StudySessionDao、KnowledgePointDao共8个DAO类，均继承自BaseDao基类。DAO层封装了所有SQL操作，对外提供面向对象的CRUD接口，屏蔽了底层数据库细节。')
-    add_body_paragraph(doc, '数据存储层（SQLite）：使用SQLite嵌入式数据库，数据库文件存储在本地磁盘上，无需独立的数据库服务器进程。通过DbUtil工具类统一管理数据库连接：进程内共享单一Connection；本系统为单用户命令行程序，所有数据库访问都发生在主线程这一条调用栈上，事务状态用普通字段txConnection/txDepth即可，无需全局锁与线程隔离；开启journal_mode=DELETE、synchronous=FULL、busy_timeout与外键约束；提供SAVEPOINT嵌套事务支持；并通过PRAGMA user_version实现schema增量迁移（当前v4）。Main只在finally里调用一次幂等的DbUtil.shutdown()释放连接。')
+    add_body_paragraph(doc, '数据存储层（SQLite）：使用SQLite嵌入式数据库，数据库文件存储在本地磁盘上，无需独立的数据库服务器进程。通过DbUtil工具类统一管理数据库连接：进程内共享单一Connection + 全局可重入公平锁（ReentrantLock dbLock）串行化所有数据库访问，事务状态用ThreadLocal<Connection> txConnection与ThreadLocal<Integer> txDepth按线程隔离；开启journal_mode=WAL、synchronous=NORMAL、busy_timeout=5000与外键约束；提供SAVEPOINT嵌套事务支持；并通过PRAGMA user_version实现schema增量迁移（当前v3）。Main只在finally里调用一次幂等的DbUtil.shutdown()释放连接并归还dbLock。')
     
     add_heading(doc, '4.2 系统架构及模块设计', level=2)
     
@@ -548,9 +548,9 @@ def main():
     
     add_body_paragraph(doc, '（3）模板方法模式（Template Method Pattern）：Question抽象基类定义了formatDisplay()方法作为题目展示的模板，其中包含题型标签、难度星级和内容显示的通用逻辑。ChoiceQuestion子类重写了该方法，在父类输出的基础上追加了A/B/C/D四个选项的显示。模板方法模式确保了所有题型的展示格式保持一致的基础框架，同时允许子类定制特定部分。')
     
-    add_body_paragraph(doc, '（4）单例模式（Singleton Pattern）：Service类和DAO类采用饿汉式单例（private static final INSTANCE字段+getInstance()方法）；DbUtil因构造过程涉及数据库连接与迁移，采用static synchronized的简单懒加载单例——本系统为单线程程序，不存在并发初始化竞争，无需双重检查锁等额外复杂度；并额外提供resetInstanceForTest()供集成测试注入临时库路径。单例模式确保全局只有一个服务实例，避免重复创建带来的资源浪费和状态不一致问题，特别适合管理共享数据库连接和用户会话状态。')
+    add_body_paragraph(doc, '（4）单例模式（Singleton Pattern）：Service类和DAO类采用饿汉式单例（private static final INSTANCE字段+getInstance()方法）；DbUtil因构造过程涉及数据库连接与迁移，采用双重检查锁（double-checked locking）懒加载单例——volatile instance字段+synchronized(DbUtil.class)块内二次判空，既保证多线程下只初始化一次，又让后续getInstance()调用无需加锁；并额外提供resetInstanceForTest()供集成测试注入临时库路径。单例模式确保全局只有一个服务实例，避免重复创建带来的资源浪费和状态不一致问题，特别适合管理共享数据库连接和用户会话状态。')
     
-    add_body_paragraph(doc, '（5）DAO模式（Data Access Object Pattern）：BaseDao抽象基类以模板方法的方式封装JDBC通用流程——获取DbUtil托管连接（进程共享连接或事务绑定连接）、PreparedStatement参数绑定、ResultSet行映射（RowMapper函数式接口）、资源关闭与异常转译（SQLException统一包装为DataAccessException），对外提供queryList/queryOne/queryForList/update/insertAndReturnKey/queryCount/queryLong/queryGrouped等通用操作；各具体DAO类继承BaseDao，只提供SQL语句与行映射逻辑。单用户命令行程序的数据库访问全部发生在主线程，因此不需要额外的全局锁。DAO模式将数据访问逻辑与业务逻辑分离，业务层不关心SQL细节，将来更换数据库只需修改DAO层。')
+    add_body_paragraph(doc, '（5）DAO模式（Data Access Object Pattern）：BaseDao抽象基类以模板方法的方式封装JDBC通用流程——获取DbUtil托管连接（进程共享连接或事务绑定连接）、PreparedStatement参数绑定、ResultSet行映射（RowMapper函数式接口）、资源关闭与异常转译（SQLException统一包装为DataAccessException），对外提供queryList/queryOne/queryForList/update/insertAndReturnKey/queryCount/queryLong/queryGrouped等通用操作；各具体DAO类继承BaseDao，只提供SQL语句与行映射逻辑。BaseDao的五处通用操作（queryForList/update/insertAndReturnKey/queryLong/queryGrouped）均先持有DbUtil的全局可重入公平锁（getDbLock().lock()/unlock()），把对SQLite单写者模型的访问串行化，保证线程安全。DAO模式将数据访问逻辑与业务逻辑分离，业务层不关心SQL细节，将来更换数据库只需修改DAO层。')
     
     doc.add_page_break()
     
@@ -679,7 +679,7 @@ def main():
     
     add_body_paragraph(doc, '4、错题统计摘要功能：通过WrongQuestionDao.summary()以单条"SELECT COUNT(*), SUM(CASE WHEN mastery_level<3 THEN 1 ELSE 0 END)"聚合SQL同时取回错题总数与未掌握数（替代旧版本拉全量记录到内存逐条计数），学习统计面板据此显示待重做错题数。该功能为用户提供了错题管理的宏观视角，帮助用户评估自己的薄弱环节改善情况。')
     
-    add_body_paragraph(doc, '5、错题本自动更新机制：该机制嵌入在QuizService的答题事务中。答错时调用WrongQuestionDao.addOrUpdate()，以SQLite原生UPSERT（ON CONFLICT(user_id,question_id) DO UPDATE SET wrong_count=wrong_count+1, mastery_level=0, resolved_at=NULL）单语句原子完成"新增或累计"，消除了旧版本"先SELECT再INSERT/UPDATE"的TOCTOU竞态写法（集成测试以40次重复写入验证：同一用户同一题目始终只有一行，错次精确累加，不丢不重）。答对时调用WrongQuestionDao.markResolved()，mastery_level置3并记录resolvedAt时间戳。')
+    add_body_paragraph(doc, '5、错题本自动更新机制：该机制嵌入在QuizService的答题事务中。答错时调用WrongQuestionDao.addOrUpdate()，以SQLite原生UPSERT（ON CONFLICT(user_id,question_id) DO UPDATE SET wrong_count=wrong_count+1, mastery_level=0, resolved_at=NULL）单语句原子完成"新增或累计"，消除了旧版本"先SELECT再INSERT/UPDATE"的TOCTOU竞态写法（集成测试以8线程×5次并发UPSERT验证：无异常、同一用户同一题目始终只有一行、错次精确等于40，不丢不重——全局可重入锁把并发写入串行化）。答对时调用WrongQuestionDao.markResolved()，mastery_level置3并记录resolvedAt时间戳。')
     
     add_body_paragraph(doc, '核心代码展示：')
     add_body_paragraph(doc, '业务逻辑层（WrongBookService.java）：', bold=True, first_line_indent=False)
@@ -731,7 +731,7 @@ def main():
     
     # ----- 5.8 复习机制设计（错题本驱动） -----
     add_heading(doc, '5.8 复习机制设计（错题本驱动）', level=2)
-    add_body_paragraph(doc, '系统的复习由错题本驱动，形成"答错自动收录→重做未掌握→答对标记已掌握→再次答错重新计入"的闭环。为聚焦课堂讲解与现场演示，在保留全部核心功能的前提下移除了无对象的复杂度：早期版本的定时复习提醒子系统整体下线，相关服务类、数据访问类、模型类与后台线程包全部删除，新库不再建对应表，旧库由v3→v4迁移执行DROP TABLE IF EXISTS review_reminders清理遗留空表。项目中没有任何后台线程或常驻调度线程，所有交互都发生在主线程的控制台菜单循环中。')
+    add_body_paragraph(doc, '系统的复习由错题本驱动，形成"答错自动收录→重做未掌握→答对标记已掌握→再次答错重新计入"的闭环。为聚焦课堂讲解与现场演示，早期版本的定时复习提醒子系统的Java代码整体下线：ReviewService、ReviewReminderThread、ReviewReminderDao、ReviewReminder模型与src/thread后台线程包全部删除。review_reminders表本身仍在schema中保留（与knowledge_points一样属"保留但未开放完整菜单功能"的遗留结构），v2迁移还会清理其历史重复待复习记录并建立uk_review_pending部分唯一索引。项目中没有任何后台线程或常驻调度线程，所有交互都发生在主线程的控制台菜单循环中。')
     add_body_paragraph(doc, '下面对当前复习机制进行说明：')
     
     add_body_paragraph(doc, '1、答错自动收录：任意练习模式下答错一道题，QuizService的答题事务即调用WrongQuestionDao.addOrUpdate()以原子UPSERT收录进错题本——不存在则插入（错次1、掌握度0），已存在则错次加1、掌握度清零并清除resolved_at。同一用户同一题目由UNIQUE(user_id,question_id)约束保证至多一行。')
@@ -742,7 +742,7 @@ def main():
     
     add_body_paragraph(doc, '4、再次答错重新计入：已掌握的题再次答错时，UPSERT将掌握度清零、错次继续累计，重新回到待重做列表，保证薄弱环节不会被遗漏。')
 
-    add_body_paragraph(doc, '5、数据一致性：错题状态更新与答题记录写入在同一事务内完成，中途异常整体回滚；集成测试验证了错题UPSERT两次仍只有一行、答对标记掌握后未掌握数归零、以及40次重复写入的原子性（同一用户同一题目始终只有一行，错次精确累加）。端到端实测在临时库上跑通了完整业务链路（建库迁移到v4→注册→登录→导入121题→随机抽题判分→错题UPSERT→标记已掌握→事务回滚→嵌套SAVEPOINT→shutdown幂等重连→删除账号级联清零）。')
+    add_body_paragraph(doc, '5、数据一致性：错题状态更新与答题记录写入在同一事务内完成，中途异常整体回滚；集成测试验证了错题UPSERT两次仍只有一行、答对标记掌握后未掌握数归零、以及8线程×5次并发UPSERT的原子性（无异常、同一用户同一题目始终只有一行、错次精确等于40），另有shutdown释放dbLock回归（断言holdCount归零、tryLock成功，防止退出钩子永久park）。端到端实测在临时库上跑通了完整业务链路（建库迁移到v3→注册→登录→导入121题→随机抽题判分→错题UPSERT→标记已掌握→事务回滚→嵌套SAVEPOINT→shutdown幂等重连→删除账号级联清零）。')
 
     add_body_paragraph(doc, '核心代码展示：')
     add_body_paragraph(doc, '错题数据访问（WrongQuestionDao.java）：', bold=True, first_line_indent=False)
@@ -754,8 +754,8 @@ def main():
     add_heading(doc, '6 数据库设计', level=1)
     
     add_heading(doc, '6.1 概念设计', level=2)
-    add_body_paragraph(doc, 'MindFlow考研备考复习系统的数据库采用SQLite嵌入式关系数据库，共设计了8张核心数据表。系统实体关系模型以用户(User)为核心实体，一个用户可以拥有多个科目(Subject)，每个科目下可以有多个知识点(KnowledgePoint)和多道题目(Question)。用户的每次答题行为产生答题记录(AnswerRecord)，答错的题目进入错题本(WrongQuestion)。用户每天可以制定学习计划(DailyPlan)，每次连续学习产生学习会话(StudySession)。')
-    add_body_paragraph(doc, '各实体之间的主要关系如下：User与Subject为一对多关系（user_id外键）；Subject与Question为一对多关系（subject_id外键）；Subject与KnowledgePoint为一对多关系（subject_id外键）；KnowledgePoint支持自引用实现树形结构（parent_id外键指向自身表的kp_id）；Question与KnowledgePoint为多对一关系（kp_id外键，可为NULL）；User与AnswerRecord为一对多关系；User与WrongQuestion为一对多关系；User与DailyPlan为一对多关系；User与StudySession为一对多关系；Question与AnswerRecord为一对多关系；Question与WrongQuestion为一对多关系。所有指向users的外键均为ON DELETE CASCADE，删除账号时级联清理其全部数据。')
+    add_body_paragraph(doc, 'MindFlow考研备考复习系统的数据库采用SQLite嵌入式关系数据库，共设计了9张数据表。系统实体关系模型以用户(User)为核心实体，一个用户可以拥有多个科目(Subject)，每个科目下可以有多个知识点(KnowledgePoint)和多道题目(Question)。用户的每次答题行为产生答题记录(AnswerRecord)，答错的题目进入错题本(WrongQuestion)。用户每天可以制定学习计划(DailyPlan)，每次连续学习产生学习会话(StudySession)。另有review_reminders表作为早期定时提醒子系统的遗留结构保留（Java侧提醒功能已删除，该表与knowledge_points一样属"保留但未开放完整菜单功能"）。')
+    add_body_paragraph(doc, '各实体之间的主要关系如下：User与Subject为一对多关系（user_id外键）；Subject与Question为一对多关系（subject_id外键）；Subject与KnowledgePoint为一对多关系（subject_id外键）；KnowledgePoint支持自引用实现树形结构（parent_id外键指向自身表的kp_id）；Question与KnowledgePoint为多对一关系（kp_id外键，可为NULL）；User与AnswerRecord为一对多关系；User与WrongQuestion为一对多关系；User与DailyPlan为一对多关系；User与StudySession为一对多关系；Question与AnswerRecord为一对多关系；Question与WrongQuestion为一对多关系；review_reminders表通过user_id与question_id外键关联User和Question（遗留结构，未开放菜单功能）。所有指向users的外键均为ON DELETE CASCADE，删除账号时级联清理其全部数据。')
     
     add_heading(doc, '6.2 表设计', level=2)
     add_body_paragraph(doc, '以下对各数据表的字段结构进行详细说明。每张表均包含必要的约束条件以保证数据的完整性和一致性。')
@@ -907,9 +907,26 @@ def main():
     ]
     add_table_with_data(doc, ['字段名', '数据类型', '约束', '说明'], ss_rows)
     doc.add_paragraph()
-    
+
+    # review_reminders表（遗留结构，保留未开放）
+    p0 = doc.add_paragraph(style='p0')
+    run = p0.add_run('review_reminders表')
+    set_run_font(run, '宋体', Pt(12), bold=True)
+
+    rr_rows = [
+        ['reminder_id', 'INTEGER', 'PRIMARY KEY AUTOINCREMENT', '提醒记录唯一标识'],
+        ['user_id', 'INTEGER', 'NOT NULL, FK→users.user_id (CASCADE)', '所属用户'],
+        ['question_id', 'INTEGER', 'NOT NULL, FK→questions.question_id (CASCADE)', '关联题目'],
+        ['review_date', 'TEXT', 'NOT NULL', '计划复习日期'],
+        ['review_stage', 'INTEGER', 'DEFAULT 1', '复习阶段序号'],
+        ['is_reviewed', 'INTEGER', 'DEFAULT 0', '是否已复习(0/1)'],
+    ]
+    add_table_with_data(doc, ['字段名', '数据类型', '约束', '说明'], rr_rows)
+    add_body_paragraph(doc, '注：review_reminders表为早期定时复习提醒子系统的遗留结构。该子系统的Java代码（ReviewService/ReviewReminderThread/ReviewReminderDao/ReviewReminder模型）已删除，表本身在schema中保留，与knowledge_points一样属"保留但未开放完整菜单功能"，不作为已交付功能介绍。v2迁移会清理该表历史重复的待复习记录，并建立uk_review_pending部分唯一索引（WHERE is_reviewed=0），从库层面保证同一用户同一题目至多一条待复习记录。')
+    doc.add_paragraph()
+
     add_heading(doc, '6.3 索引设计', level=2)
-    add_body_paragraph(doc, '除各表主键与UNIQUE约束自动创建的索引外，系统针对高频查询路径显式建立了以下索引。其中idx_answer_records_user_time为v2迁移新增的复合索引，服务于"今日答题统计"这一高频查询（WHERE user_id=? AND date(answered_at)=今天）；wrong_questions表的UNIQUE(user_id,question_id)约束索引配合原生UPSERT保证错题收录的幂等性。')
+    add_body_paragraph(doc, '除各表主键与UNIQUE约束自动创建的索引外，系统针对高频查询路径显式建立了以下索引。其中idx_answer_records_user_time为v2迁移新增的复合索引，服务于"今日答题统计"这一高频查询（WHERE user_id=? AND date(answered_at)=今天）；uk_review_pending为v2迁移建立的部分唯一索引（WHERE is_reviewed=0），保证review_reminders表同一用户同一题目至多一条待复习记录；wrong_questions表的UNIQUE(user_id,question_id)约束索引配合原生UPSERT保证错题收录的幂等性。')
     idx_rows = [
         ['idx_questions_subject', 'questions(subject_id)', '普通索引', '按科目查询题目'],
         ['idx_questions_type', 'questions(question_type)', '普通索引', '按题型练习筛选'],
@@ -920,20 +937,21 @@ def main():
         ['idx_wrong_questions_user', 'wrong_questions(user_id)', '普通索引', '错题本查询'],
         ['idx_daily_plans_user_date', 'daily_plans(user_id, plan_date)', '复合索引', '当日计划与打卡回溯'],
         ['idx_study_sessions_user', 'study_sessions(user_id)', '普通索引', '学习时长统计'],
+        ['idx_review_reminders_user_date', 'review_reminders(user_id, review_date)', '复合索引', '遗留提醒表的用户/日期查询'],
+        ['uk_review_pending', 'review_reminders(user_id, question_id) WHERE is_reviewed=0', '部分唯一索引(v2新增)', '同一用户同一题目至多一条待复习记录'],
     ]
     add_table_with_data(doc, ['索引名', '定义', '类型', '用途'], idx_rows)
     
     add_heading(doc, '6.4 版本迁移与运行参数', level=2)
-    add_body_paragraph(doc, '系统通过SQLite的PRAGMA user_version实现schema版本管理，当前目标版本为v4。DbUtil中定义BASELINE_VERSION=1（对应schema.sql基线建表脚本），MIGRATIONS数组按序存放各版本的增量迁移SQL，SCHEMA_VERSION=BASELINE_VERSION+迁移数量。启动时initDatabase()先执行幂等的建表脚本（全部IF NOT EXISTS），再将全新库标记为基线版本，随后migrate()按"当前版本→目标版本"逐步应用迁移：每一步在独立事务中执行SQL并写入新的user_version，中途失败只影响当前步骤，重启后可从断点继续。')
+    add_body_paragraph(doc, '系统通过SQLite的PRAGMA user_version实现schema版本管理，当前目标版本为v3。DbUtil中定义BASELINE_VERSION=1（对应schema.sql基线建表脚本），MIGRATIONS数组按序存放两级增量迁移SQL（v1→v2、v2→v3），SCHEMA_VERSION=BASELINE_VERSION+迁移数量。启动时initDatabase()先执行幂等的建表脚本（全部IF NOT EXISTS），再将全新库标记为基线版本，随后migrate()按"当前版本→目标版本"逐步应用迁移：每一步在独立事务中执行SQL并写入新的user_version，中途失败只影响当前步骤，重启后可从断点继续。')
     mig_rows = [
-        ['v1', 'schema.sql基线建表（8张表+基础索引）'],
-        ['v2', '新增idx_answer_records_user_time复合索引（今日答题统计高频查询）'],
+        ['v1', 'schema.sql基线建表（9张表+基础索引）'],
+        ['v2', '清理review_reminders历史重复待复习记录；建立uk_review_pending部分唯一索引（WHERE is_reviewed=0）；新增idx_answer_records_user_time复合索引（今日答题统计高频查询）'],
         ['v3', 'users增加exam_year列（CHECK 1000-9999），注册时可选填写考研年份'],
-        ['v4', 'DROP TABLE IF EXISTS review_reminders，清理下线的定时提醒子系统遗留空表'],
     ]
     add_table_with_data(doc, ['版本', '变更内容'], mig_rows)
-    add_body_paragraph(doc, '注意：v1→v2原先还包含review_reminders去重与uk_review_pending部分唯一索引两条语句，现已移除（否则全新库迁移会因表不存在而报错），现在该步只创建idx_answer_records_user_time；uk_review_pending索引已不存在。迁移脚本全部幂等（IF NOT EXISTS/IF EXISTS），可重复执行；老版本mindflow.db文件首次用新版程序打开时自动补齐，无需手工操作，用户数据无损。schema.sql同步包含v2索引，保证全新安装与迁移升级两条路径得到完全一致的库结构。旧库升级实测：user_version=2、4个账号、484道题、2条答题记录的库，用新代码打开后自动迁移到v4，exam_year列补齐，review_reminders表被删除，4个账号/484道题/2条记录全部保留。')
-    add_body_paragraph(doc, '连接层运行参数：journal_mode=DELETE（SQLite默认回滚日志模式，不产生-wal/-shm侧车文件，整个项目目录可直接拷贝到另一台电脑，Mac/Linux/Windows通用）；synchronous=FULL（单用户场景下优先保证落盘可靠）；busy_timeout=5000（外部工具占用库文件时等待5秒而非立即抛SQLITE_BUSY）；foreign_keys=ON（SQLite默认关闭外键enforcement，显式开启后删账号/删科目/删题目的级联清理才真正生效）。进程内共享单一Connection，getConnection()在事务中返回事务绑定连接；本系统为单用户命令行程序，所有数据库访问都发生在主线程这一条调用栈上，事务状态用普通字段txConnection/txDepth即可，无需全局锁与线程隔离。事务通过executeInTransaction(TxAction)/runInTransaction(TxVoid)提供，嵌套事务以SAVEPOINT实现，内层失败仅回滚到保存点、外层照常提交（已实测验证）。Main只在finally里调用一次DbUtil.shutdown()，该方法幂等可重复调用，关闭后再次访问会自动重连。')
+    add_body_paragraph(doc, '迁移脚本全部幂等（IF NOT EXISTS/幂等DELETE），可重复执行；老版本mindflow.db文件首次用新版程序打开时自动补齐，无需手工操作，用户数据无损。schema.sql同步包含v2的idx_answer_records_user_time与uk_review_pending索引，且基线即建review_reminders表，保证全新安装与迁移升级两条路径得到完全一致的库结构。旧库升级实测：user_version=2、4个账号、484道题、2条答题记录的库，用新代码打开后自动迁移到v3，exam_year列补齐，4个账号/484道题/2条记录全部保留。')
+    add_body_paragraph(doc, '连接层运行参数：journal_mode=WAL（写前日志模式，读写并发更好、崩溃可恢复）；synchronous=NORMAL（WAL下的推荐折中，兼顾性能与可靠）；busy_timeout=5000（外部工具占用库文件时等待5秒而非立即抛SQLITE_BUSY）；foreign_keys=ON（SQLite默认关闭外键enforcement，显式开启后删账号/删科目/删题目的级联清理才真正生效）。WAL运行期间会产生-wal/-shm侧车文件；本版本保留了主菜单[0]干净退出路径，正常退出时WAL会checkpoint、侧车文件随之删除（实测正常退出后目录里只剩mindflow.db），换机仍应先正常退出再整目录拷贝。进程内共享单一Connection，getConnection()在事务中返回事务绑定连接；所有数据库访问由全局可重入公平锁（ReentrantLock dbLock，经getDbLock()暴露给BaseDao）串行化，事务状态用ThreadLocal<Connection> txConnection与ThreadLocal<Integer> txDepth按线程隔离。事务通过executeInTransaction(TxAction)/runInTransaction(TxVoid)提供，嵌套事务以SAVEPOINT实现，内层失败仅回滚到保存点、外层照常提交（已实测验证）。Main只在finally里调用一次DbUtil.shutdown()，该方法幂等可重复调用，finally中必定释放dbLock（漏放会让公平锁永久持有许可、后续lock()永久park），关闭后再次访问会自动重连。')
     
     doc.add_page_break()
     
@@ -954,13 +972,13 @@ def main():
     
     add_body_paragraph(doc, '（4）数据隔离与越权防护：每个用户的数据通过user_id外键隔离，列表类查询一律以userId为必传参数。针对按ID直查的入口（如getSubject(subjectId)、删除题目），Service层先取回记录再校验其user_id归属是否等于当前登录用户，不匹配即统一按"不存在"处理（不泄露该ID是否真实存在）——修复了旧版本仅凭ID即可读取/删除他人科目与题目的IDOR越权漏洞。删除科目/题目在事务内级联清理答题记录、错题等关联数据，删除账号由外键CASCADE级联清零全部数据，配合foreign_keys=ON保证引用完整性。')
     
-    add_body_paragraph(doc, '（5）事务与数据一致性：本系统为单用户命令行程序，所有数据库访问都发生在主线程这一条调用栈上，进程内共享单一SQLite连接，事务状态用普通字段txConnection/txDepth管理，无需全局锁与线程隔离。事务以SAVEPOINT支持嵌套，内层失败只回滚到保存点、外层照常提交；答题记录与错题本状态在同一事务内原子提交。错题本写入使用原生UPSERT单语句原子完成，消除TOCTOU竞态（集成测试以40次重复写入验证同一题目始终只有一行、错次精确累加）；计划进度用SQL原子自增替代读-改-写。程序退出路径统一走Main的finally块调用一次幂等的DbUtil.shutdown()释放连接，关闭后再次访问自动重连。输入流耗尽（EOF）由EndOfInputException统一处理并优雅退出，杜绝空转死循环。')
+    add_body_paragraph(doc, '（5）事务与数据一致性：进程内共享单一SQLite连接，全局可重入公平锁（ReentrantLock dbLock）串行化所有数据库访问，事务状态用ThreadLocal<Connection> txConnection与ThreadLocal<Integer> txDepth按线程隔离。事务以SAVEPOINT支持嵌套，内层失败只回滚到保存点、外层照常提交；答题记录与错题本状态在同一事务内原子提交。错题本写入使用原生UPSERT单语句原子完成，消除TOCTOU竞态（集成测试以8线程×5次并发UPSERT验证：无异常、同一题目始终只有一行、错次精确等于40）；计划进度用SQL原子自增替代读-改-写。程序退出路径统一走Main的finally块调用一次幂等的DbUtil.shutdown()释放连接并归还dbLock（集成测试断言shutdown后holdCount归零、tryLock成功，防止退出钩子永久park），关闭后再次访问自动重连。输入流耗尽（EOF）由EndOfInputException统一处理并优雅退出，杜绝空转死循环。')
     
     add_body_paragraph(doc, '（6）异常处理与信息隔离：异常体系包含BusinessException（业务错误基类）、DataNotFoundException、DuplicateException、DataAccessException（数据访问错误）、EndOfInputException（输入流结束）。DAO层将SQLException统一转译为DataAccessException：面向用户的提示只含操作语义（如"查询失败，请稍后重试"），SQL语句与底层错误细节仅写入日志（自研LogUtil，纯JDK实现），完整堆栈保留供排查，杜绝向控制台泄漏表结构与实现细节。全链路无空catch块：菜单输入错误就地提示重试，不中断会话；练习中EOF在finally中正常收尾学习会话。')
     
     add_body_paragraph(doc, '（7）密码输入与文件安全：密码输入三环境自适应——系统终端下MaskedPassword逐字显示*并支持退格（Windows走PowerShell [Console]::ReadKey子进程，Unix走stty -echo -icanon + /dev/tty，读完恢复终端模式）；IDEA等无系统控制台窗口时PasswordDialog弹出独立Swing密码框（JPasswordField，读取后清零char数组）；无控制台且无图形界面时明确报错提示改用系统终端。任何情况下都不明文回显密码，避免明文出现在终端回滚缓冲或IDE运行窗口中。CSV导出对以=、+、-、@、制表符、回车开头的单元格加单引号前缀中和，防止题目内容中携带的公式在Excel打开时被执行（CSV公式注入）；文件名前缀经白名单正则净化（仅保留中英文、数字、下划线、连字符），去除路径分隔符与前导点号并限长，杜绝../路径穿越写出exports目录；输出统一UTF-8带BOM，兼顾Excel中文兼容。导出目录不存在时自动创建，写文件使用try-with-resources确保句柄释放。')
     
-    add_body_paragraph(doc, '（8）部署与数据安全：数据库文件受操作系统权限保护，部署时建议将mindflow.db权限设为仅所有者可读写（chmod 600）；journal_mode=DELETE不产生侧车文件，换机时正常退出后整目录拷贝即可，打包发给他人时不要携带mindflow.db。删除账号、删除科目、删除题目等破坏性操作均设密码确认或二次确认，防止误操作。构建脚本build.ps1清理产物时校验目标路径防路径穿越与符号链接，.gitattributes统一行尾避免跨平台协作假diff。')
+    add_body_paragraph(doc, '（8）部署与数据安全：数据库文件受操作系统权限保护，部署时建议将mindflow.db权限设为仅所有者可读写（chmod 600）；journal_mode=WAL运行期间会产生-wal/-shm侧车文件，本版本保留主菜单[0]干净退出路径，正常退出时WAL会checkpoint、侧车文件随之删除（实测正常退出后只剩mindflow.db），换机务必先正常退出再整目录拷贝，打包发给他人时不要携带mindflow.db。删除账号、删除科目、删除题目等破坏性操作均设密码确认或二次确认，防止误操作。构建脚本build.ps1清理产物时校验目标路径防路径穿越与符号链接，.gitattributes统一行尾避免跨平台协作假diff。')
     
     # ========== SAVE ==========
     print("Saving document...")

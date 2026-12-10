@@ -9,7 +9,7 @@ MindFlow 启动说明（Windows / macOS / Linux 通用；新电脑用 IDEA 启�
 1. 在旧电脑先正常退出 MindFlow（主菜单输入 0 回车即退出），再复制整个 MindFlow 文件夹到新电脑，例如 D:\Projects\MindFlow 或 ~/Code/MindFlow。压缩包需要先完整解压。
 2. 文件夹中应有 src、test、lib、build.ps1、start.cmd、build.sh 等文件；lib 里的四个 JAR 都要保留。
 3. 如需保留原账号、题库和学习记录，一起复制 mindflow.db；如需保留导出文件，一起复制 exports 文件夹。数据库必须在程序退出后复制。没有数据库时会自动创建新库并导入 121 道示例题。
-   本项目使用 SQLite 默认的 DELETE 日志模式，正常退出后不会留下 -wal / -shm 侧车文件，整目录拷贝即可换机。
+   本项目使用 WAL 日志模式，运行中会有 -wal / -shm 侧车文件；在主菜单输入 0 正常退出会触发 checkpoint 并删除它们，之后再整目录拷贝即可换机。切勿强杀进程后再拷。
    打包发给别人时不要带自己的 mindflow.db，让对方首次运行自行建库。
 4. 安装支持 Java 21 的 IntelliJ IDEA，并准备 JDK 21。必须是 JDK，只有 JRE 不够；IDEA 自己使用的运行环境也不等于项目 JDK。
 5. 也可以在下一步设置项目 SDK 时选择 Download JDK（下载 JDK），版本选 21，下载到新电脑的固定目录。请勿照搬旧电脑的 JDK 路径。
@@ -98,7 +98,7 @@ MindFlow 启动说明（Windows / macOS / Linux 通用；新电脑用 IDEA 启�
 3. 提示找不到 src/resources/schema.sql：将运行配置的 Working directory 改为 MindFlow 根目录，并确认 src/resources/schema.sql 存在。
 4. 新电脑启动后看不到原账号：先退出程序，检查复制的 mindflow.db 是否位于运行配置指定的项目根目录。
 5. 修改代码后运行的仍是旧效果：先停止旧进程，选择 Build → Rebuild Project，再运行 Main。
-6. 老库第一次用新版打开会自动升级 schema（当前 v4），账号与学习记录不会丢失，无需手工操作。
+6. 老库第一次用新版打开会自动升级 schema（当前 v3），账号与学习记录不会丢失，无需手工操作。
 
 九、不用 IDEA 时的终端启动方式
 

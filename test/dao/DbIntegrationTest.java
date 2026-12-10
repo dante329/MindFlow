@@ -29,15 +29,14 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * 数据访问层集成测试（使用临时 SQLite 库，不污染 mindflow.db）
  *
- * <p>覆盖的关键行为：
+ * <p>覆盖本轮修复的关键行为：
  * <ul>
  *   <li>共享连接 + 事务原子性（含嵌套 savepoint 回滚）</li>
- *   <li>错题本 UPSERT 的原子性（TOCTOU 修复，重复写入不产生重复行）</li>
- *   <li>错题掌握状态流转：标记已掌握后移出待重做，再次答错重新计入</li>
- *   <li>连续打卡天数的真实语义（DAO 层能力，当前菜单未开放入口）</li>
+ *   <li>错题本 UPSERT 的并发安全（TOCTOU 修复）</li>
+ *   <li>艾宾浩斯复习阶段推进闭环（旧实现永远停在第 1 阶段）</li>
+ *   <li>连续打卡天数的真实语义</li>
  *   <li>批量查询（消除 N+1）与 LIKE 通配符转义</li>
- *   <li>schema 版本迁移到最新，以及已下线子系统的遗留表被清理</li>
- *   <li>shutdown() 幂等与关闭后自动重连</li>
+ *   <li>schema 版本迁移</li>
  * </ul>
  */
 class DbIntegrationTest {
@@ -164,7 +163,7 @@ class DbIntegrationTest {
         assertEquals(42, count);
     }
 
-    // ==================== 错题本 UPSERT 原子性 ====================
+    // ==================== 错题本 UPSERT 并发安全 ====================
 
     @Test
     void addOrUpdateShouldIncrementWrongCountOnSameRow() {
@@ -193,18 +192,35 @@ class DbIntegrationTest {
     }
 
     @Test
-    void repeatedAddOrUpdateShouldStayAtomicWithoutDuplicateRows() {
-        // 本系统为单用户命令行程序，数据库访问全部在主线程，不存在并发写入。
-        // 这里用高频重复写入验证 UPSERT 本身的原子性：无论调用多少次，
-        // 同一 (user_id, question_id) 始终只有一行，错次精确累加，不会因 UNIQUE 冲突抛异常。
-        int times = 40;
-        for (int i = 0; i < times; i++) {
-            WrongQuestionDao.getInstance().addOrUpdate(userId, questionId);
+    void concurrentAddOrUpdateShouldNotCreateDuplicateRows() throws Exception {
+        int threads = 8;
+        int perThread = 5;
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threads);
+        AtomicInteger errors = new AtomicInteger();
+
+        for (int t = 0; t < threads; t++) {
+            new Thread(() -> {
+                try {
+                    start.await();
+                    for (int i = 0; i < perThread; i++) {
+                        WrongQuestionDao.getInstance().addOrUpdate(userId, questionId);
+                    }
+                } catch (Exception e) {
+                    errors.incrementAndGet();
+                } finally {
+                    done.countDown();
+                }
+            }).start();
         }
 
+        start.countDown();
+        assertTrue(done.await(30, TimeUnit.SECONDS), "并发写入超时");
+        assertEquals(0, errors.get(), "并发 UPSERT 不应抛异常（旧实现会因 UNIQUE 冲突失败）");
+
         List<WrongQuestion> wrongs = WrongQuestionDao.getInstance().findByUserId(userId);
-        assertEquals(1, wrongs.size(), "重复写入下仍应只有一条错题记录");
-        assertEquals(times, wrongs.get(0).getWrongCount(), "错次应精确累加，不丢不重");
+        assertEquals(1, wrongs.size(), "并发下仍应只有一条错题记录");
+        assertEquals(threads * perThread, wrongs.get(0).getWrongCount());
     }
 
     @Test
@@ -224,33 +240,18 @@ class DbIntegrationTest {
     }
 
     @Test
-    void shutdownShouldBeIdempotentAndLeaveNoTxState() {
+    void shutdownShouldReleaseDbLockSoExitHookCanAcquireIt() {
         DbUtil db = DbUtil.getInstance();
 
-        // 连续关闭两次：第二次连接已为 null，必须仍然安全（程序退出路径会重复调用）
+        // 连续关闭两次：第二次连接已为 null，必须仍然安全
         db.shutdown();
         db.shutdown();
 
-        // 关闭后再次访问应能自动重连，且不会残留上一次的事务状态
-        assertNotNull(UserDao.getInstance().findById(userId));
-        db.shutdown();
-    }
-
-    @Test
-    void deadReviewReminderTableShouldBeGoneAndSchemaAtLatestVersion() throws Exception {
-        DbUtil db = DbUtil.getInstance();
-        try (var st = db.getConnection().createStatement()) {
-            try (var rs = st.executeQuery(
-                    "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='review_reminders'")) {
-                assertTrue(rs.next());
-                assertEquals(0, rs.getInt(1),
-                        "定时提醒子系统已下线，review_reminders 表不应存在（新库不建、旧库由 v3→v4 迁移删除）");
-            }
-            try (var rs = st.executeQuery("PRAGMA user_version")) {
-                assertTrue(rs.next());
-                assertEquals(DbUtil.SCHEMA_VERSION, rs.getInt(1), "库版本应迁移到最新");
-            }
-        }
+        assertEquals(0, db.getDbLock().getHoldCount(),
+                "shutdown 后锁持有计数必须归零");
+        assertTrue(db.getDbLock().tryLock(),
+                "shutdown 漏放 dbLock 会让 JVM 退出钩子永久 park，进程无法结束");
+        db.getDbLock().unlock();
     }
 
     @Test

@@ -174,22 +174,29 @@ MindFlow/
 
 ## 数据库
 
-SQLite 本地存储，**8 张表**：`users` / `subjects` / `knowledge_points` / `questions` / `answer_records` / `wrong_questions` / `daily_plans` / `study_sessions`。
+SQLite 本地存储，**9 张表**：`users` / `subjects` / `knowledge_points` / `questions` / `answer_records` / `wrong_questions` / `daily_plans` / `study_sessions` / `review_reminders`。
 
-**运行参数**：`foreign_keys=ON`（级联删除生效）、`journal_mode=DELETE`（**不产生 `-wal`/`-shm` 侧车文件**，便于整目录拷贝）、`synchronous=FULL`（单用户场景优先保证落盘可靠）、`busy_timeout=5000`（外部工具占用库文件时等待而非立即报 `SQLITE_BUSY`）。
+**并发与事务**：进程内共享单个 SQLite 连接，所有数据库访问统一走一把**全局可重入公平锁**（`DbUtil.dbLock`）串行化，保证 SQLite 单写者语义；事务通过 `ThreadLocal` 绑定连接（`txConnection` / `txDepth`），嵌套调用用 SAVEPOINT 隔离，内层失败只回滚到保存点。
 
-**版本迁移**：通过 `PRAGMA user_version` 管理，当前 **v4**。
+**运行参数**：`foreign_keys=ON`（级联删除生效）、`journal_mode=WAL`（写前日志，读写并发更好、崩溃可恢复）、`synchronous=NORMAL`（WAL 下的推荐折中）、`busy_timeout=5000`（避免立即报 `SQLITE_BUSY`）。
+
+> WAL 会产生 `-wal`/`-shm` 侧车文件。本项目主菜单 `[0]` 是**干净退出**，退出时 `finally` 调 `DbUtil.shutdown()` 关闭连接，WAL 随之 checkpoint、侧车文件被删除——实测正常退出后目录里只剩 `mindflow.db`。**换机或打包前务必先正常退出程序**，不要强杀进程。
+
+**版本迁移**：通过 `PRAGMA user_version` 管理，当前 **v3**。
 
 | 版本 | 变更内容 |
 |------|---------|
-| v1 | `schema.sql` 基线建表 |
-| v2 | 新增 `idx_answer_records_user_time` 复合索引（今日答题统计高频查询） |
+| v1 | `schema.sql` 基线建表（9 张表） |
+| v2 | 清理 `review_reminders` 历史重复待复习记录；建 `uk_review_pending` 部分唯一索引（`WHERE is_reviewed = 0`，同一用户同一题最多一条待复习）；建 `idx_answer_records_user_time` 复合索引 |
 | v3 | `users` 增加 `exam_year` 列（带 1000–9999 CHECK 约束），注册时可填写并持久化考试年份 |
-| v4 | `DROP TABLE IF EXISTS review_reminders` —— 定时提醒子系统下线后清理遗留空表 |
 
 迁移脚本集中在 `DbUtil.MIGRATIONS`，每步在独立事务中执行并写入新版本号；幂等、可增量升级，老库首次启动自动补齐，**已有账号与学习记录不会丢失**。
 
 > `knowledge_points` 表与 `SubjectService` 中的知识点方法保留，但当前菜单未开放完整入口，不作为已交付功能介绍。
+>
+> `review_reminders` 表同样保留在 schema 中（连同 `uk_review_pending` 索引），但**定时提醒的 Java 代码已整体下线**
+> （`ReviewService` / `ReviewReminderThread` / `ReviewReminderDao` / `ReviewReminder` 与 `src/thread` 包均已删除），
+> 复习改由错题本驱动。该表属遗留结构，不作为已交付功能介绍。
 >
 > 同样地，`DailyPlanDao.countStreak()`（真实连续打卡天数，含断档中断与「今天未打卡不清零」逻辑）已在 DAO 层实现并有 4 项测试覆盖，但当前菜单未展示。
 >
@@ -224,7 +231,7 @@ SQLite 本地存储，**8 张表**：`users` / `subjects` / `knowledge_points` /
 .\build.ps1 test         # Windows
 ```
 
-当前共 **147 个测试用例**（12 个测试类）。默认 `./build.sh test` 跑 **145 个**，
+当前共 **146 个测试用例**（12 个测试类）。默认 `./build.sh test` 跑 **144 个**，
 另外 2 个密码弹框用例标了 `@Tag("ui")` **默认排除**——它们会真的弹出置顶模态窗口并抢焦点，
 跑一次普通测试就被打断 6 次。需要验证弹框行为时显式执行：
 
@@ -243,7 +250,7 @@ SQLite 本地存储，**8 张表**：`users` / `subjects` / `knowledge_points` /
 - **密码工具** — PBKDF2 格式、旧 SHA-256 兼容、透明升级判定、密码长度策略
 - **JSON / 时间戳解析** — 边界与畸形输入容错
 - **文件导出** — 公式注入中和、路径穿越净化、BOM 与 CSV 转义
-- **数据访问层集成测试**（临时 SQLite 库）— schema 版本与外键、事务提交/回滚/SAVEPOINT 嵌套、错题原子 UPSERT、连续打卡断档、批量查询消除 N+1、LIKE 转义、`shutdown()` 幂等与自动重连、**死表清理与迁移到最新版本校验**
+- **数据访问层集成测试**（临时 SQLite 库）— schema 版本与外键、事务提交/回滚/SAVEPOINT 嵌套、错题原子 UPSERT、连续打卡断档、批量查询消除 N+1、LIKE 转义、`shutdown()` 释放 dbLock 回归、**8 线程 × 5 次并发 UPSERT 原子性**
 - **CLI 导航回归**（`MainNavigationTest`，真子进程驱动）— 认证/主菜单 `[0]` 干净退出（退出码 0）、子菜单 `[0]` 返回上一级且进程存活、空输入重提示不崩溃、账号统一用用户名展示（不再维护独立昵称）、管道输入耗尽优雅退出
 - **密码弹框行为**（`PasswordDialogTest`，`@Tag("ui")` 默认排除，用 `test-ui` 显式跑）— 自动获得焦点、置顶且模态、掩码字符为 `*`、关闭窗口只取消本次输入不结束进程（无图形界面时自动跳过；`quiet` 模式下不校验置顶与焦点）
 
@@ -262,21 +269,24 @@ SQLite 本地存储，**8 张表**：`users` / `subjects` / `knowledge_points` /
 
 ## 本版精简说明（课堂演示版）
 
-为让课堂讲解与现场演示更聚焦，本版在**保留全部核心功能**的前提下做了减法：
+为让课堂讲解与现场演示更聚焦，本版在**保留全部核心功能**的前提下做了减法。
+代码口径尽量与组员 V2.0 包保持一致（**61 个 Java 文件中 55 个逐字相同**），
+只在四处确认是 bug 的地方保留修复：密码输入三环境自适应、主菜单 `[0]` 干净退出、
+顶层菜单标签与默认值、注册即时密码校验。src 由 7707 行精简到 **6534 行 / 49 文件**。
 
 | 移除项 | 原因 |
 |---|---|
-| 定时复习提醒子系统（后台线程 + Service + DAO + Model + `review_reminders` 表） | 单用户 CLI 不需要常驻调度线程；复习改由**错题本**驱动，语义更直观。旧库由 v3→v4 迁移自动清表 |
-| `DbUtil` 的全局 `ReentrantLock`、`ThreadLocal` 事务状态、退出钩子死锁规避 | 后台线程移除后不存在并发写入，这些设施成了无对象的复杂度；**事务与嵌套 SAVEPOINT 语义完整保留** |
+| 定时复习提醒子系统的 Java 代码（后台线程 + Service + DAO + Model） | 单用户 CLI 不需要常驻调度线程；复习改由**错题本**驱动，语义更直观。`review_reminders` 表作为遗留结构保留在 schema 中 |
 | 登录失败锁定 `LoginAttemptGuard`（已移除） | 课程作业、本地单机场景，不作为演示重点 |
-| WAL 日志模式 | 改为默认 `DELETE`，消除 `-wal`/`-shm` 侧车文件，方便整目录拷贝与提交 |
-| `DbUtil` 中无调用方的 `close()`/`isManaged()`/`inTransaction()`/`executeUpdate()`（已移除） | 死 API，一并清理 |
 
 同时新增/改进：
 
 - Windows 构建链（`build.ps1` / `start.cmd`）与启动指引
 - 三环境自适应密码掩码输入（`MaskedPassword` / `PasswordDialog`）
-- `Main.java` 菜单重构（473 → 304 行），`ConsoleUtil` 瘦身（345 → 122 行）
+- `Main.java` 菜单重构（473 → 307 行），`ConsoleUtil` 瘦身（345 → 125 行）
+- 账号统一用用户名，不再维护独立昵称（`nickname` 列保留兼容旧库并统一写用户名）
+- 填空题判分增强：全角 `；／（）`、`(should)` 可选词、空白归一化，数学括号不误伤
+- CLI 导航回归测试与密码弹框行为测试（后者标 `ui` 默认排除）
 - 注册时密码强度即时校验
 - `.gitattributes` 统一行尾：仓库内一律 LF，`.cmd`/`.bat`/`.ps1` 保持 CRLF，二进制不转换
 - `build.sh` 与 `build.ps1` 均强制 UTF-8，中文输出跨平台一致
