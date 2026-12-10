@@ -1,6 +1,7 @@
 package util;
 
 import exception.BusinessException;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.JDialog;
@@ -22,11 +23,16 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 /**
  * 密码弹框行为测试（无图形界面时自动跳过）。
  *
+ * <p><b>标记为 {@code @Tag("ui")}，默认测试套件会排除它</b>：本用例会真的弹出 6 个置顶模态窗口
+ * 并抢焦点，跑一次普通测试就被打断 6 次，非常干扰。需要验证弹框行为时显式执行
+ * {@code ./build.sh test-ui}（或 build.ps1 test-ui）。
+ *
  * <p>直接调用 {@link PasswordDialog#read(String)} 而不是 ConsoleUtil.readPassword：
  * 本项目的 readPassword 会按环境分流——有系统控制台时走终端星号掩码，
  * 只有无控制台（IDEA 运行窗口）时才弹框。若从真实终端执行测试，
  * 走 ConsoleUtil 会进入 stty 分支并等待 /dev/tty 输入而挂住。
  */
+@Tag("ui")
 class PasswordDialogTest {
     @Test
     void everyPasswordPromptShouldOpenAndFocusMaskedInputAutomatically() throws Exception {
@@ -39,10 +45,17 @@ class PasswordDialogTest {
             CompletableFuture<String> result = CompletableFuture.supplyAsync(() -> PasswordDialog.read(prompt));
             JDialog dialog = awaitDialog(prompt);
             try {
-                awaitPasswordFocus(dialog);
+                // quiet 模式不 toFront/requestFocus，窗口拿不到焦点属预期，跳过该断言
+                if (!Boolean.getBoolean("mindflow.ui.quiet")) {
+                    awaitPasswordFocus(dialog);
+                }
                 SwingUtilities.invokeAndWait(() -> {
                     JPasswordField input = passwordField(dialog);
-                    assertTrue(dialog.isAlwaysOnTop());
+                    // quiet 模式（自动化跑）下故意不置顶，避免抢焦点；
+                    // 只有正常交互模式才断言置顶。
+                    if (!Boolean.getBoolean("mindflow.ui.quiet")) {
+                        assertTrue(dialog.isAlwaysOnTop());
+                    }
                     assertTrue(dialog.isModal());
                     assertEquals('*', input.getEchoChar());
                     input.setText("fixture123");

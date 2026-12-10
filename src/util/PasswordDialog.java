@@ -54,15 +54,19 @@ final class PasswordDialog {
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         // 置顶 + 自动请求焦点 + 居中：从 IDEA 运行窗口切过来时密码框能直接抢到焦点，
         // 不需要用户先点一下窗口再点输入框。
-        dialog.setAlwaysOnTop(true);
-        dialog.setAutoRequestFocus(true);
+        // 自动化测试可用 -Dmindflow.ui.quiet=true 关掉置顶抢焦点，避免打断正在做的事。
+        boolean quiet = Boolean.getBoolean("mindflow.ui.quiet");
+        dialog.setAlwaysOnTop(!quiet);
+        dialog.setAutoRequestFocus(!quiet);
         dialog.setLocationRelativeTo(null);
         input.addActionListener(event -> pane.setValue(confirm));
         dialog.addWindowListener(new WindowAdapter() {
             @Override
             public void windowOpened(WindowEvent event) {
-                dialog.toFront();
-                dialog.requestFocus();
+                if (!quiet) {
+                    dialog.toFront();
+                    dialog.requestFocus();
+                }
                 SwingUtilities.invokeLater(input::requestFocusInWindow);
             }
 

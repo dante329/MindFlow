@@ -926,7 +926,7 @@ def gen_devdoc():
     code(doc, read_src("Main.java"))
 
     heading(doc, f"十三、单元测试", 1)
-    body(doc, "test/ 目录使用 JUnit 5 编写 12 个测试类共 147 个用例（DbIntegrationTest 41、PasswordUtilTest 17、"
+    body(doc, "test/ 目录使用 JUnit 5 编写 12 个测试类共 147 个用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 145 个，需要时用 test-ui 显式运行）（DbIntegrationTest 41、PasswordUtilTest 17、"
               "FillBlankGradingTest 21、FileExportUtilTest 12、JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、"
               "ChoiceGradingTest 7、MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordDialogTest 2）：判分策略/工厂/实体类/密码工具（PBKDF2与旧格式兼容）/"
               "JSON解析/时间戳解析/CSV导出安全，以及基于临时SQLite库的DAO集成测试（schema版本与外键、事务回滚、SAVEPOINT嵌套、"

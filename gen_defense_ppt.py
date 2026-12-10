@@ -336,7 +336,7 @@ shape_text(sp, [
 footer(s, 10)
 
 # ================= 11 测试体系 =================
-s = new_slide("测试体系", "147 个用例 · 12 个测试类 · 单元 + 集成双层")
+s = new_slide("测试体系", "147 个用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 145 个，需要时用 test-ui 显式运行） · 12 个测试类 · 单元 + 集成双层")
 chart_data = CategoryChartData()
 chart_data.categories = ['DAO集成', '填空判分', '密码', 'CSV导出', 'JSON', '判断判分', '时间戳', '选择判分', '主导航', '实体', '策略工厂', '密码弹框']
 chart_data.add_series('用例数', (41, 21, 17, 12, 11, 10, 10, 7, 6, 6, 4, 2))

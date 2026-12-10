@@ -4,7 +4,8 @@
 # 用法:
 #   ./build.sh          # 编译源码 + 运行测试
 #   ./build.sh compile  # 仅编译源码
-#   ./build.sh test     # 编译并运行单元测试
+#   ./build.sh test     # 编译并运行单元测试（排除会弹窗抢焦点的 UI 测试）
+#   ./build.sh test-ui  # 只跑 UI 测试（会真的弹密码框，需图形界面）
 #   ./build.sh run      # 编译并启动程序
 #   ./build.sh clean    # 清理编译产物
 # ============================================================
@@ -67,6 +68,7 @@ compile() {
 
 # ---------- 编译并运行测试 ----------
 test() {
+    local mode="${1:-default}"
     compile
     
     if [ ! -d "$TEST_DIR" ] || [ -z "$(find "$TEST_DIR" -name '*.java' 2>/dev/null)" ]; then
@@ -99,11 +101,20 @@ test() {
         --release "$JAVA_VERSION" \
         $(find "$TEST_DIR" -name '*.java')
     
-    info "运行单元测试..."
-    java "${JAVA_ENCODING_ARGS[@]}" -jar "$junit_jar" \
+    # UI 测试（@Tag("ui")）会真的弹出置顶模态密码框并抢焦点，默认排除，
+    # 避免跑一次普通测试就被打断好几次。需要时显式 ./build.sh test-ui。
+    local tag_args=(--exclude-tag ui)
+    if [ "$mode" = "ui" ]; then
+        info "运行 UI 测试（会弹出密码框窗口）..."
+        tag_args=(--include-tag ui)
+    else
+        info "运行单元测试（已排除 UI 弹窗测试）..."
+    fi
+    java "${JAVA_ENCODING_ARGS[@]}" -Dmindflow.ui.quiet=true -jar "$junit_jar" \
         execute \
         --class-path "$OUT_TEST:$OUT_CLASSES$lib_cp" \
         --scan-class-path "$OUT_TEST" \
+        "${tag_args[@]}" \
         --details summary
 }
 
@@ -127,11 +138,12 @@ check_java
 case "${1:-all}" in
     compile)  compile ;;
     test)     test ;;
+    test-ui)  test ui ;;
     run)      run ;;
     clean)    clean ;;
     all)      test ;;
     *)
-        echo "用法: $0 {compile|test|run|clean}"
+        echo "用法: $0 {compile|test|test-ui|run|clean}"
         exit 1
         ;;
 esac

@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('all', 'compile', 'test', 'run', 'clean')]
+    [ValidateSet('all', 'compile', 'test', 'test-ui', 'run', 'clean')]
     [string]$Action = 'all',
     [string]$JdkHome = $env:JAVA_HOME
 )
@@ -105,7 +105,7 @@ try {
         Write-Host '[INFO] Starting MindFlow...'
         & $java @javaEncodingArgs '-cp' 'out/classes;lib/*' 'Main'
         if ($LASTEXITCODE -ne 0) { throw 'MindFlow exited with an error.' }
-    } elseif ($Action -in @('all', 'test')) {
+    } elseif ($Action -in @('all', 'test', 'test-ui')) {
         $junitJar = 'lib/junit-platform-console-standalone-1.10.3.jar'
         if (-not (Test-Path -LiteralPath $junitJar)) { throw "Missing dependency: $junitJar" }
         New-Item -ItemType Directory -Force -Path 'out\test' | Out-Null
@@ -118,8 +118,16 @@ try {
             Where-Object { $_.Name -notlike 'junit-platform-console-standalone*' } |
             ForEach-Object { $_.FullName })
         $testClassPath = (@('out/test', 'out/classes') + $dependencyJars) -join ';'
-        Write-Host '[INFO] Running JUnit tests...'
-        & $java @javaEncodingArgs '-jar' $junitJar 'execute' '--class-path' $testClassPath '--scan-class-path' 'out/test' '--details' 'summary'
+        # UI tests (@Tag("ui")) really open always-on-top modal password dialogs and steal
+        # focus, so they are excluded from the default run. Use '.\build.ps1 test-ui' to run them.
+        $tagArgs = @('--exclude-tag', 'ui')
+        if ($Action -eq 'test-ui') {
+            Write-Host '[INFO] Running UI tests (password dialogs will appear)...'
+            $tagArgs = @('--include-tag', 'ui')
+        } else {
+            Write-Host '[INFO] Running JUnit tests (UI dialog tests excluded)...'
+        }
+        & $java @javaEncodingArgs '-Dmindflow.ui.quiet=true' '-jar' $junitJar 'execute' '--class-path' $testClassPath '--scan-class-path' 'out/test' @tagArgs '--details' 'summary'
         if ($LASTEXITCODE -ne 0) { throw 'JUnit tests failed.' }
     }
 } finally {

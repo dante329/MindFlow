@@ -67,7 +67,8 @@
 ```bash
 cd MindFlow
 ./build.sh run        # 编译并启动
-./build.sh test       # 编译并跑全部测试（默认动作）
+./build.sh test       # 编译并跑测试（默认动作，排除 UI 弹窗测试）
+./build.sh test-ui    # 只跑密码弹框 UI 测试（会弹窗）
 ./build.sh compile    # 只编译
 ./build.sh clean      # 清理 out/classes 与 out/test（不动数据库和导出文件）
 ```
@@ -223,7 +224,17 @@ SQLite 本地存储，**8 张表**：`users` / `subjects` / `knowledge_points` /
 .\build.ps1 test         # Windows
 ```
 
-当前共 **147 个测试用例，全部通过**，覆盖：
+当前共 **147 个测试用例**（12 个测试类）。默认 `./build.sh test` 跑 **145 个**，
+另外 2 个密码弹框用例标了 `@Tag("ui")` **默认排除**——它们会真的弹出置顶模态窗口并抢焦点，
+跑一次普通测试就被打断 6 次。需要验证弹框行为时显式执行：
+
+```bash
+./build.sh test-ui      # macOS / Linux
+.\build.ps1 test-ui     # Windows
+```
+
+两个构建脚本跑测试时都会带 `-Dmindflow.ui.quiet=true`，即使显式跑 UI 测试也不置顶抢焦点。
+覆盖范围：
 
 - **策略模式判分** — 选择/判断/填空，含填空答案中的逗号、冒号、转义引号；
   等价答案 `/`／`／`、`(should)`／`（should）` 可选词、全角分号 `；`、空白归一化（含全角空格），
@@ -234,7 +245,7 @@ SQLite 本地存储，**8 张表**：`users` / `subjects` / `knowledge_points` /
 - **文件导出** — 公式注入中和、路径穿越净化、BOM 与 CSV 转义
 - **数据访问层集成测试**（临时 SQLite 库）— schema 版本与外键、事务提交/回滚/SAVEPOINT 嵌套、错题原子 UPSERT、连续打卡断档、批量查询消除 N+1、LIKE 转义、`shutdown()` 幂等与自动重连、**死表清理与迁移到最新版本校验**
 - **CLI 导航回归**（`MainNavigationTest`，真子进程驱动）— 认证/主菜单 `[0]` 干净退出（退出码 0）、子菜单 `[0]` 返回上一级且进程存活、空输入重提示不崩溃、账号管理显示昵称、主菜单用昵称问候、管道输入耗尽优雅退出
-- **密码弹框行为**（`PasswordDialogTest`）— 自动获得焦点、置顶且模态、掩码字符为 `*`、关闭窗口只取消本次输入不结束进程（无图形界面时自动跳过）
+- **密码弹框行为**（`PasswordDialogTest`，`@Tag("ui")` 默认排除，用 `test-ui` 显式跑）— 自动获得焦点、置顶且模态、掩码字符为 `*`、关闭窗口只取消本次输入不结束进程（无图形界面时自动跳过；`quiet` 模式下不校验置顶与焦点）
 
 > 集成测试使用 `@TempDir` 独立库文件，不会污染 `mindflow.db`。
 

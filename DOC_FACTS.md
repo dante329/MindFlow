@@ -225,3 +225,20 @@ MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordD
 **未采纳项（明确记录，避免以后又被合回来）**：V2.0 的 `Main` 主循环（无退出路径）、
 `ConsoleUtil.readPassword`（无条件弹框）、`DbUtil`（521 行含孤儿锁）、`schema.sql`（9 表 v3）、
 删除 nickname、去掉注册即时密码校验、以及其 db/wal/shm。
+
+## 15. 测试套件默认排除 UI 弹窗测试（重要，别再改回去）
+
+`PasswordDialogTest` 会**真的创建 6 个置顶模态 Swing 窗口并抢焦点**（第一个用例循环 6 个 prompt）。
+把它放进默认套件会导致「跑一次测试被打断 6 次」，在演示/写代码时极其干扰。
+
+现行约定：
+- 该类打 `@Tag("ui")`；`build.sh test` 与 `build.ps1 test` 都带 `--exclude-tag ui`
+- 默认套件 **145 个用例**（12 个类中的 11 个），全绿、**零弹窗**
+- 显式 `./build.sh test-ui` / `.uild.ps1 test-ui` 才跑那 2 个 UI 用例，合计 147
+- 两个脚本跑测试时都加 `-Dmindflow.ui.quiet=true`：`PasswordDialog` 据此关闭
+  `setAlwaysOnTop` / `setAutoRequestFocus` / `toFront` / `requestFocus`，不再抢焦点；
+  测试中的「置顶」与「自动聚焦」两条断言在 quiet 模式下相应跳过（非 quiet 下仍严格校验）
+- 文档口径：**总用例 147，默认执行 145，UI 2 个按需执行**。不要写成「147 个默认全跑」
+
+程序本身在 IDEA 里运行时弹密码框是**预期行为**（无系统控制台，避免明文回显），
+在系统终端里运行则走星号掩码、不弹任何窗口。

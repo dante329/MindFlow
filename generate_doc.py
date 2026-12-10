@@ -477,7 +477,7 @@ def main():
         ['密码算法', 'PBKDF2WithHmacSHA256（JDK SecretKeyFactory 实现）'],
         ['日志组件', '自研 LogUtil（纯JDK实现，支持级别与{}占位符）'],
         ['JSON解析', '自研 JsonUtil 轻量解析器（不引入Gson/Jackson）'],
-        ['测试框架', 'JUnit 5（junit-platform-console-standalone 1.10.3），147个用例全部通过'],
+        ['测试框架', 'JUnit 5（junit-platform-console-standalone 1.10.3），147个用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 145 个，需要时用 test-ui 显式运行）全部通过'],
         ['交互方式', '控制台命令行界面（Console UI），密码输入三环境自适应掩码'],
         ['字符编码', 'UTF-8（构建脚本强制 -Dfile.encoding/-Dstdout.encoding/-Dstderr.encoding=UTF-8）'],
     ]

@@ -47,7 +47,7 @@ WORK = [
 2. 负责把原「8 线程并发 UPSERT」集成测试改写为「40 次重复写入原子性」测试：应用已无并发场景，共享单连接跨线程使用本身不安全，保留并发测试会误导；新测试断言同一 (user_id, question_id) 始终只有 1 行、错次精确累加到 40；
 3. 负责密码安全输入模块（本轮新增）：MaskedPassword（Windows 走 PowerShell [Console]::ReadKey 子进程，Unix 走 stty -echo -icanon + /dev/tty）、PasswordDialog（System.console() 不可用时弹 Swing 密码框）、ConsoleUtil.readPassword 按环境分流；并在 macOS 真实伪终端下实测注册全程显示星号、流程走通；
 4. 负责每日计划、学习统计与 CSV 导出的口径核对：今日目标 / 进度 / 最近 7 天 / 考试倒计时，统计面板与最近 20 条答题记录回看；明确 DailyPlanDao.countStreak() 属「DAO 层已实现并有 4 项测试覆盖、界面入口未开放」，不作为已交付打卡面板介绍。"""),
-    ("胡娉睿", """1. 负责测试体系在精简后的重建与稳定性验证：12 个测试类共 147 项用例全部通过（DbIntegrationTest 41、PasswordUtilTest 17、FillBlankGradingTest 21、FileExportUtilTest 12、JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、ChoiceGradingTest 7、MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordDialogTest 2），连续多次运行结果一致；
+    ("胡娉睿", """1. 负责测试体系在精简后的重建与稳定性验证：12 个测试类共 147 项用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 145 个，需要时用 test-ui 显式运行）全部通过（DbIntegrationTest 41、PasswordUtilTest 17、FillBlankGradingTest 21、FileExportUtilTest 12、JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、ChoiceGradingTest 7、MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordDialogTest 2），连续多次运行结果一致；
 2. 负责删除失效测试与补充新测试：移除 LoginAttemptGuardTest、艾宾浩斯七阶段推进断言、shutdown 锁释放断言；新增 shutdown 幂等与自动重连测试、死表清理与迁移到最新版本校验；
 3. 负责端到端冒烟验证（临时库）：建库迁移到 v4 → 注册（含院校/专业/考试年份）→ 登出 → 登录 → 导入 121 题 → 随机抽题 → 判分 → 错题 UPSERT → 标记已掌握 → 考试倒计时 → 今日目标 → 事务回滚 → 嵌套 SAVEPOINT → shutdown 幂等重连 → 删账号级联清零，全链路通过；
 4. 负责录制真实演示素材供文档引用：在伪终端中录制注册、刷题与错题本、每日计划、账号管理与导出四段会话 transcript，以及完整测试输出；
