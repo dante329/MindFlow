@@ -117,18 +117,6 @@ CREATE TABLE IF NOT EXISTS study_sessions (
     FOREIGN KEY (subject_id) REFERENCES subjects(subject_id) ON DELETE SET NULL
 );
 
--- 复习提醒表（艾宾浩斯遗忘曲线）
-CREATE TABLE IF NOT EXISTS review_reminders (
-    reminder_id   INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id       INTEGER NOT NULL,
-    question_id   INTEGER NOT NULL,
-    review_date   TEXT    NOT NULL,
-    review_stage  INTEGER DEFAULT 1,
-    is_reviewed   INTEGER DEFAULT 0,
-    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
-    FOREIGN KEY (question_id) REFERENCES questions(question_id) ON DELETE CASCADE
-);
-
 -- 索引
 CREATE INDEX IF NOT EXISTS idx_questions_subject ON questions(subject_id);
 CREATE INDEX IF NOT EXISTS idx_questions_type ON questions(question_type);
@@ -138,12 +126,11 @@ CREATE INDEX IF NOT EXISTS idx_answer_records_question ON answer_records(questio
 CREATE INDEX IF NOT EXISTS idx_wrong_questions_user ON wrong_questions(user_id);
 CREATE INDEX IF NOT EXISTS idx_daily_plans_user_date ON daily_plans(user_id, plan_date);
 CREATE INDEX IF NOT EXISTS idx_study_sessions_user ON study_sessions(user_id);
-CREATE INDEX IF NOT EXISTS idx_review_reminders_user_date ON review_reminders(user_id, review_date);
 
 -- v2 新增索引（与 DbUtil.MIGRATIONS 中 v1→v2 的脚本保持一致，老库通过迁移补齐）
 -- 今日答题统计高频查询的复合索引
 CREATE INDEX IF NOT EXISTS idx_answer_records_user_time ON answer_records(user_id, answered_at);
--- 部分唯一索引：同一用户同一题目最多只保留一条「待复习」提醒，
--- 从数据库层面杜绝艾宾浩斯提醒重复插入导致 review_reminders 表膨胀
-CREATE UNIQUE INDEX IF NOT EXISTS uk_review_pending ON review_reminders(user_id, question_id) WHERE is_reviewed = 0;
+
+-- 说明：review_reminders（艾宾浩斯定时提醒）子系统已下线，复习改由错题本驱动。
+-- 新库不再建该表；旧库由 DbUtil 的 v3→v4 迁移执行 DROP TABLE IF EXISTS 清理。
 

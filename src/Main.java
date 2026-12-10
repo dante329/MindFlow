@@ -16,6 +16,7 @@ import service.WrongBookService;
 import util.ConsoleUtil;
 import util.DbUtil;
 import util.LogUtil;
+import util.PasswordUtil;
 
 public class Main {
     private static final UserService USERS = UserService.getInstance();
@@ -65,6 +66,11 @@ public class Main {
         }
         String password = ConsoleUtil.readPassword("密码");
         if (register) {
+            // 输完密码立即校验强度，不合格马上提示，不必等到填完考研信息才报错
+            String policyError = PasswordUtil.checkPasswordPolicy(password);
+            if (policyError != null) {
+                throw new BusinessException(policyError);
+            }
             if (!password.equals(ConsoleUtil.readPassword("再输一次密码"))) {
                 throw new BusinessException("两次密码不同，请重新注册。");
             }

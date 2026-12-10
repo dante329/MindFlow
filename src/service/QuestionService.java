@@ -21,7 +21,7 @@ import java.util.List;
  * <p>修复要点：
  * <ul>
  *   <li>入参校验（题干非空、长度上限、答案格式），避免脏数据写库；</li>
- *   <li>删除题目走事务，并依赖外键 CASCADE 清理答题记录/错题本/复习提醒；</li>
+ *   <li>删除题目走事务，并依赖外键 CASCADE 清理答题记录/错题本；</li>
  *   <li>填空题答案若为 JSON 格式，先用 {@link JsonUtil} 校验可解析性，
  *       避免录入错误答案导致后续判分永远失败。</li>
  * </ul>
@@ -164,7 +164,7 @@ public class QuestionService {
     }
 
     /**
-     * 删除题目（事务内执行，关联的答题记录/错题/复习提醒由外键 CASCADE 清理）
+     * 删除题目（事务内执行，关联的答题记录/错题由外键 CASCADE 清理）
      */
     public void deleteQuestion(int questionId) {
         Question q = questionDao.findById(questionId);
