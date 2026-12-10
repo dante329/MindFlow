@@ -1,17 +1,125 @@
-MindFlow 启动说明（Windows）
-先在项目目录上方本地路径输入powershell进入当前项目目录——接着输入启动命令即可启动
-启动命令:（指定jdk21版本)
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 run -JdkHome "$env:TEMP\mindflow-jdk21\jdk-21.0.13.1+2"
+MindFlow 启动说明（Windows / macOS / Linux 通用；新电脑用 IDEA 启动看第二～五部分）
 
-1. 安装 JDK 21 或更新版本，并让 JAVA_HOME 指向新安装的 JDK。重开终端后，运行 java -version 和 javac -version 检查版本。
-2. 在 MindFlow 文件夹里双击 start.cmd，或在 PowerShell 中运行：
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 run -JdkHome "$env:TEMP\mindflow-jdk21\jdk-21.0.13.1+2"
-3. 首次使用选 1 注册，填写用户名和至少 6 位的密码。确认密码后，系统会询问是否填写考研目标信息；输入 y 后依次填写目标院校、目标专业和四位考试年份，输入 n 或直接回车可跳过。已有账号选 2 登录。密码在终端里显示成星号；在 IDEA 中运行时，请在弹出的密码框里输入。
-4. 登录后选 1 刷题。选科目后，回车选择随机刷题，再回车就做 5 题，也可以自己输入题数。
-5. 刷题方式还可选“只做未做题”，或选“按题型练习”再选选择题、判断题、填空题。答题时直接回车结束本轮。
-6. “错题本 → 查看错题”里输入序号，可以看答案和解析，也可以标记已掌握；之后重做时会跳过，答错会重新加入。
-7. “学习统计 → 最近答题记录”显示最近 20 条记录。输入序号查看当时的答案和解析，0 或回车返回。
-8. “每日计划 → 设置考试日期”填写自己的考试日期，主菜单就会显示倒计时。输入 0 可以清除日期。
-9. “更多 → 账号管理”可以修改个人信息、修改密码、删除自己的账号。
+零、先选一条路
+- 只想快速跑起来：Windows 双击 start.cmd；macOS / Linux 在项目根目录执行 ./build.sh run
+- 要在 IDEA 里改代码、调试、答辩演示：按下面第二～五部分配置一次即可
+- 完整功能与架构说明见 README.md
 
-换电脑时，复制整个项目文件夹。要保留账号和学习记录，请先退出程序，再把 mindflow.db 一起复制过去。
+一、准备项目和软件
+1. 在旧电脑先正常退出 MindFlow（主菜单输入 0 回车即退出），再复制整个 MindFlow 文件夹到新电脑，例如 D:\Projects\MindFlow 或 ~/Code/MindFlow。压缩包需要先完整解压。
+2. 文件夹中应有 src、test、lib、build.ps1、start.cmd、build.sh 等文件；lib 里的四个 JAR 都要保留。
+3. 如需保留原账号、题库和学习记录，一起复制 mindflow.db；如需保留导出文件，一起复制 exports 文件夹。数据库必须在程序退出后复制。没有数据库时会自动创建新库并导入 121 道示例题。
+   本项目使用 SQLite 默认的 DELETE 日志模式，正常退出后不会留下 -wal / -shm 侧车文件，整目录拷贝即可换机。
+   打包发给别人时不要带自己的 mindflow.db，让对方首次运行自行建库。
+4. 安装支持 Java 21 的 IntelliJ IDEA，并准备 JDK 21。必须是 JDK，只有 JRE 不够；IDEA 自己使用的运行环境也不等于项目 JDK。
+5. 也可以在下一步设置项目 SDK 时选择 Download JDK（下载 JDK），版本选 21，下载到新电脑的固定目录。请勿照搬旧电脑的 JDK 路径。
+
+二、用 IDEA 打开项目
+1. 启动 IDEA，在欢迎页点 Open（打开）；如果已经打开其他项目，使用 File → Open。
+2. 选择整个 MindFlow 文件夹，也就是能同时看到 src 和 lib 的那一层。不要只打开 Main.java 或 src 文件夹。
+3. 等待项目加载和索引完成。本项目是普通 Java 项目，不需要创建 Maven 或 Spring Boot 项目。
+
+三、设置项目 JDK 21
+1. 打开 File → Project Structure（项目结构），快捷键 Ctrl+Alt+Shift+S（macOS 为 Command+;）。
+2. 左侧选择 Project：
+   - Project SDK 选择 JDK 21。列表没有时，点 Add SDK → JDK，选择新电脑上 JDK 21 的安装目录；或用 Download JDK 下载 21。
+   - JDK 目录应能找到 bin/java 与 bin/javac（Windows 为 bin\java.exe、bin\javac.exe）；选择 JDK 根目录，不要选择 bin 目录。
+   - Language level 选择 21，或选择跟随 SDK 的默认值，不要启用 Preview。
+3. 左侧选择 Modules → MindFlow → Dependencies，将 Module SDK 设为 Project SDK（21）。
+4. 点 Apply、OK 保存。项目原有配置可能指向旧电脑的 jbr-17，必须改成当前电脑的 JDK 21。
+5. 如果出现编译目标版本不匹配，再到 Settings → Build, Execution, Deployment → Compiler → Java Compiler，将该模块的 Target bytecode version 设为 21。
+
+四、检查源码和依赖
+1. 在左侧项目树中，右键 src → Mark Directory as → Sources Root（源码根目录）。
+2. 右键 test → Mark Directory as → Test Sources Root（测试源码根目录）。如果已经正确标记，不需要重复操作。
+3. lib 应包含以下四个文件：
+   sqlite-jdbc-3.46.1.0.jar
+   slf4j-api-2.0.16.jar
+   slf4j-nop-2.0.16.jar
+   junit-platform-console-standalone-1.10.3.jar
+4. 打开 Project Structure → Modules → MindFlow → Dependencies，检查是否已有 lib 库，且能解析到上述 JAR。
+5. 如果依赖缺失，点加号 → JARs or Directories，选中 lib 里的四个 JAR，Scope 选择 Compile，然后 Apply、OK。已有且有效时不需要重复添加。
+6. src/resources/schema.sql 必须保留在原来的位置，不要移动。
+
+五、创建运行配置并启动
+1. 打开 src/Main.java，找到 public static void main(String[] args)。
+2. 点击 main 方法左侧的绿色三角，选择 Run 'Main.main()'。也可右键 Main.java，选择运行。
+3. 首次生成运行配置后，打开 Run → Edit Configurations，选择 Main，检查：
+   - 类型：Application。
+   - Main class：Main，没有包名前缀。
+   - Use classpath of module：MindFlow。
+   - JRE / Java runtime：项目的 JDK 21。
+   - Working directory：项目根目录，例如 D:\Projects\MindFlow；也可填 $PROJECT_DIR$。这一层应能看到 src、lib 和 mindflow.db。
+   - Program arguments：留空。
+4. 若控制台中文乱码，进入 Settings → Editor → File Encodings，将 Global Encoding 和 Project Encoding 都设为 UTF-8。
+5. 在运行配置的 VM options 中填写下面一行；没有该输入框时，通过 Modify options → Add VM options 显示：
+   -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8
+6. 保存配置后点击运行。看到“MindFlow 考研复习”、注册和登录菜单就说明启动成功。
+7. 如果第一次运行正在等待输入，先点红色 Stop（停止），设置完运行配置再重新运行。
+
+六、密码输入的三种环境（自动判断，不需要配置）
+1. 在系统终端里运行（Windows PowerShell、macOS Terminal / iTerm、Linux tty）：
+   密码逐字显示为星号 *，支持退格删除，直接在终端里输入即可。
+   Windows 走 PowerShell 读取按键，macOS / Linux 走 stty 关闭回显后读取。
+2. 在 IDEA 的运行窗口里运行（没有系统控制台）：
+   自动弹出独立密码框并把焦点放在输入框内，直接输入即可，不需要先点一下窗口。
+   这样避免密码被 IDE 控制台明文回显。点“取消”或关闭窗口只取消本次输入，不会结束进程。
+3. 既没有控制台也没有图形界面（例如纯 SSH 未转发 X11、CI）：
+   会明确提示“当前环境无法安全输入密码，请在系统终端或图形界面中运行”，请改用系统终端启动。
+注册、确认密码、登录、修改密码、删除账号确认都走上面同一套逻辑。
+
+七、首次使用和答题规则
+1. 选 1 注册，填写用户名和至少 6 位密码（长度 6–128，只校验长度）。输完密码会立即校验强度，不合格当场提示。
+2. 确认密码后可选择填写考研目标信息；输入 y 后依次填写目标院校、目标专业和四位考试年份，输入 n 或直接回车可跳过。已有账号选 2 登录。
+3. “更多 → 账号管理”可以修改昵称与考研目标信息、修改密码或删除账号。主菜单用昵称问候。
+4. 登录后选 1 刷题，选择科目和刷题方式。刷题方式直接回车选随机刷题；题数直接回车选 5 题，输入 0 返回。
+   刷题方式还可选“只做未做题”，或选“按题型练习”再选选择题、判断题、填空题。
+5. 选择题输入 A/B/C/D，判断题输入 T/F，也支持“对/错”“正确/错误”。答题时直接回车结束本轮。
+6. 填空题的同一空有两个、三个或更多可选正确答案时，填中任意一个就算该空正确，不需要把可选答案全部输入。
+   例如第 1 空是 rains / should rain / were to rain，第 2 空是 would be put / will be put，可以输入：
+   rains;would be put
+   should rain;will be put
+   were to rain;would be put
+   每个空仍需分别填写，多个空用分号 ; 分隔，也支持中文分号 ；。不要把只答对一空当作整题正确。
+7. (should) start 可以填 start 或 should start；(should) attend 可以填 attend 或 should attend。
+   等价答案分隔符支持半角 / 与全角 ／，括号支持半角 () 与全角 （）。多余空白（含全角空格）会被忽略，大小写不敏感。
+8. 返回与退出：
+   - 子菜单（选择科目、刷题方式、题库、账号管理等）输入 0 是“返回上一级”，进程继续运行。
+   - 认证菜单和主菜单输入 0 是“退出程序”，会正常关闭数据库连接后结束，不需要 Ctrl+C。
+   - 有默认值的输入项（刷题方式、题数）直接回车采用默认值；没有默认值的菜单直接回车会提示“请输入数字。”并继续等待。
+9. “错题本 → 查看错题”可查看答案和解析，也可标记已掌握；标记后重做会跳过，再次答错会重新计入。
+10. “学习统计 → 最近答题记录”可查看最近 20 条记录，输入序号回看当时的答案与解析。
+11. “每日计划 → 设置考试日期”可设置考试日期，主菜单会显示倒计时；这里输入 0 是清除日期。
+    考试日期需要手动填写（如 2027-12-25），注册时填的考试年份只做存档，不会自动推算初试日期。
+
+八、常见问题
+1. 提示 invalid source release: 21、UnsupportedClassVersionError 或找不到 jbr-17：按第三、第五部分同时检查项目 SDK、模块 SDK 和运行配置，统一使用当前电脑的 JDK 21。
+2. 提示 org.sqlite.JDBC、org.slf4j 或 org.junit.jupiter 不存在：检查 lib 文件是否齐全，并按第四部分添加模块依赖。
+3. 提示找不到 src/resources/schema.sql：将运行配置的 Working directory 改为 MindFlow 根目录，并确认 src/resources/schema.sql 存在。
+4. 新电脑启动后看不到原账号：先退出程序，检查复制的 mindflow.db 是否位于运行配置指定的项目根目录。
+5. 修改代码后运行的仍是旧效果：先停止旧进程，选择 Build → Rebuild Project，再运行 Main。
+6. 老库第一次用新版打开会自动升级 schema（当前 v4），账号与学习记录不会丢失，无需手工操作。
+
+九、不用 IDEA 时的终端启动方式
+
+Windows：
+1. 安装 JDK 21，将 JAVA_HOME 设为 JDK 21 根目录，PATH 中加入 %JAVA_HOME%\bin。重新打开 PowerShell，检查 java -version 和 javac -version。
+2. 在 MindFlow 根目录打开 PowerShell，运行：
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 run
+3. 如 JAVA_HOME 还指向其他版本，可以显式指定本机 JDK 21 路径，例如：
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 run -JdkHome "C:\Java\jdk-21"
+   上面 C:\Java\jdk-21 是路径示例，必须换成该电脑真实的 JDK 21 目录。
+4. JAVA_HOME 配置好后，也可双击 start.cmd 启动。
+5. build.ps1 支持的动作：all（默认，编译+测试）、compile、test、run、clean。
+
+macOS / Linux：
+1. 安装 JDK 21，确认 java -version 与 javac -version 都是 21 或更新。
+2. 在 MindFlow 根目录执行：
+   ./build.sh run        # 编译并启动
+   ./build.sh test       # 编译并运行全部自动化测试
+   ./build.sh compile    # 只编译
+   ./build.sh clean      # 清理 out/classes 与 out/test（不动数据库和导出文件）
+3. 提示权限不足时执行 chmod +x build.sh。
+
+两个平台的构建脚本都强制 UTF-8，中文菜单与题干不会乱码；产物与数据库文件互通。
+退出程序都在主菜单输入 0 回车即可，不需要强制结束进程。

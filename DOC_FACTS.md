@@ -5,8 +5,8 @@
 
 ## 0. 本轮改动总览
 
-- 代码规模：src 从 7707 行 / 53 文件 → **6332 行 / 49 文件**；test **1544 行 / 10 文件**
-- 测试：**134 个用例，全部通过**（旧文档里的 136 / 127 都是过期数字）
+- 代码规模：src 从 7707 行 / 53 文件 → **6386 行 / 49 文件**；test **1544 行 / 10 文件**
+- 测试：**147 个用例，全部通过**（旧文档里的 136 / 127 都是过期数字）
 - schema 版本：**v4**（旧文档写 v2 是错的）
 - 数据库表：**8 张**（旧文档写 9 张是错的）
 - 平台：**macOS / Linux / Windows 三平台均可运行**，不是只能 Mac
@@ -135,7 +135,7 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 - `src/dao/BaseDao.java` **222** 行（原 242）
 - 新增 `src/util/MaskedPassword.java` 123 行、`src/util/PasswordDialog.java` 79 行
 
-## 10. 测试覆盖（134 项）
+## 10. 测试覆盖（147 项）
 
 - 策略判分：选择/判断/填空，含填空答案中的逗号、冒号、转义引号、`/` 等价答案
 - 工厂：题型→实体映射
@@ -181,4 +181,47 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 
 3. **src/ 已处于最终稳定态**，不会再被回退。此前短暂出现的旧版 DbUtil/BaseDao/Main/schema
    是父 agent 为拆分语义 commit 做的临时两阶段还原，现已结束。当前权威行数：
-   `DbUtil` 371、`BaseDao` 222、`Main` 304、`ConsoleUtil` 122、`schema.sql` 136 行，schema v4，134 测试全绿。
+   `DbUtil` 371、`BaseDao` 222、`Main` 304、`ConsoleUtil` 122、`schema.sql` 136 行，schema v4，147 测试全绿。
+
+## 14. 吸收组员 V2.0 包的六项增量（2026-12-10 第二轮，已完成）
+
+来源：`MindFlowV2.0(1).zip`（HEAD 仍为 346a7ba，全工作区未提交）。
+**只挑增量，不接受其整体架构**——该包仍有孤儿锁/ThreadLocal、schema v3 与 review_reminders 死表、
+WAL 侧车文件、无 README 与文档生成器，且**菜单没有任何退出路径**（只能 Ctrl+C）、
+**密码输入一律弹 Swing 框**导致 MaskedPassword 成死代码、纯 SSH/无头无法登录。这些都不采纳。
+
+已吸收并验证的六项：
+
+1. **填空题判分健壮性**（`FillBlankGrading` 131 → 159 行，测试 16 → 21）：
+   - 多空分隔符支持半角 `;` 与全角 `；`
+   - 同一空等价答案分隔符支持半角 `/` 与全角 `／`
+   - `(should) start` / `（should）attend` 同时接受省略 should 与保留 should 两种写法
+   - 空白归一化：`[\s\p{Zs}]+` 折叠为单空格（含全角空格），`toLowerCase(Locale.ROOT)`
+   - 答案展示列出全部等价写法并标注「任选一个」
+   - **数学表达式括号不被误伤**（如 `f(x):x>0` 仍按整串比较，有专门用例守护）
+2. **`MainNavigationTest`（新增 6 用例）**：真子进程驱动 CLI 的导航回归。
+   断言按**本版本语义**重写（原包断言「无 0. 退出」「无昵称」与本项目不符）：
+   认证菜单/主菜单 `0` 干净退出（退出码 0）、子菜单 `0` 返回上一级且进程存活、
+   空输入提示「请输入数字。」后继续等待、账号管理显示昵称、主菜单用昵称问候、EOF 优雅退出。
+3. **`PasswordDialogTest`（新增 2 用例）**：弹框自动获得焦点、置顶且模态、echoChar 为 `*`、
+   关闭窗口只取消本次输入不结束进程。**改为直接调用 `PasswordDialog.read`**，
+   因为本项目 `ConsoleUtil.readPassword` 按环境分流，从真实终端跑测试会走 stty 分支而挂住。
+   无图形界面时 `assumeFalse` 自动跳过。
+4. **`PasswordDialog` 抢焦点改进**：`setAlwaysOnTop(true)` / `setAutoRequestFocus(true)` /
+   `setLocationRelativeTo(null)`，`windowOpened` 里 `toFront()+requestFocus()`，
+   新增 `windowActivated` 在窗口切回时把焦点还给密码框。
+5. **`addQuestionInteractive` 返回 boolean**：选题型时返回或题干直接回车 → false，
+   `Main.questions()` 据此直接回上级菜单，不再多一次「按回车返回」。
+6. **启动说明大幅扩充**（17 行 → 约 130 行）：吸收其 IDEA/JDK 21 配置全流程
+   （Project SDK / Module SDK / Sources Root / lib 依赖 / 运行配置 / Working directory / UTF-8 / VM options /
+   invalid source release 等常见问题），并**改回本版本口径**：密码三环境自适应、保留昵称、
+   主菜单 0 退出（不是「只能 Ctrl+C」）、补 macOS/Linux 章节。
+
+吸收后指标：**src 6386 行 / 49 文件；test 12 个类 147 用例全绿**。
+分类明细：DbIntegrationTest 41、FillBlankGradingTest 21、PasswordUtilTest 17、FileExportUtilTest 12、
+JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、ChoiceGradingTest 7、
+MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordDialogTest 2（合计 147）。
+
+**未采纳项（明确记录，避免以后又被合回来）**：V2.0 的 `Main` 主循环（无退出路径）、
+`ConsoleUtil.readPassword`（无条件弹框）、`DbUtil`（521 行含孤儿锁）、`schema.sql`（9 表 v3）、
+删除 nickname、去掉注册即时密码校验、以及其 db/wal/shm。

@@ -427,14 +427,14 @@ CASES = [
              ("输入非数字 abc", "abc", "提示“请输入数字。”并重试", "（符合）", "P"),
          ]),
     dict(no="Project_MF_Unit_1", module="单元测试(JUnit5)",
-         feature="判分策略/工厂/实体类/密码工具/JSON/时间戳/CSV导出单元测试 + 临时库DAO集成测试，共10个测试类134用例。",
+         feature="判分策略/工厂/实体类/密码工具/JSON/时间戳/CSV导出单元测试 + 临时库DAO集成测试，共12个测试类147用例。",
          purpose="验证核心逻辑自动化回归",
          precond="lib/ 含 junit standalone jar",
          special="./build.sh test 或 .\\build.ps1 test 一键执行",
          ref="test/ 目录源码",
          data="无",
          steps=[
-             ("执行 ./build.sh test", "无", "134 tests successful / 0 failed", "（符合）", "P"),
+             ("执行 ./build.sh test", "无", "147 tests successful / 0 failed", "（符合）", "P"),
              ("注入缺陷后重跑", "改判分逻辑", "对应用例失败，缺陷被捕获", "（符合）", "P"),
          ]),
 ]
@@ -513,7 +513,7 @@ def gen_testreport():
     table(doc, ["测试类型", "测试内容", "测试目的", "所用的测试工具和方法"], [
         ["功能测试", "用户注册/登录/退出、答题练习三种模式与错题重做、题库管理、错题本驱动复习、每日计划与考试倒计时、学习统计、CSV导出、科目管理、老库v2→v4迁移、菜单返回",
          "核实所有功能均已正常实现，即可按用户的需求使用系统；功能流程检验：各个功能能够满足用户需求，用户使用不会产生疑问；数据准确：各数据输入输出时系统计算准确",
-         "手工测试 + JUnit 5 自动化测试（10个测试类134用例，含临时SQLite库集成测试）"],
+         "手工测试 + JUnit 5 自动化测试（12个测试类147用例，含临时SQLite库集成测试）"],
         ["用户界面测试", "控制台菜单层级（主菜单5项+0退出、「更多」子菜单）、[0]返回项、提示信息与列表输出的一致性、密码掩码显示",
          "友好性、易用性、合理性、一致性、正确性；核实界面符合可接受标准，保证用户界面友好性、易操作性，符合用户操作习惯",
          "手工测试"],
@@ -590,9 +590,9 @@ def gen_testreport():
     heading(doc, "4. 综合评价", 1)
     heading(doc, "4.1. 软件能力", 2)
     body(doc, f"经过项目组开发人员、测试人员以及相关人员的协力合作，MindFlow 考研备考复习系统已达到交付标准。"
-              f"全部 {idx} 条功能测试用例与 134 条自动化测试用例（10个测试类，含DAO集成测试）执行通过，可以正常使用满足用户需求。"
+              f"全部 {idx} 条功能测试用例与 147 条自动化测试用例（12个测试类，含DAO集成测试）执行通过，可以正常使用满足用户需求。"
               f"本轮版本（{VERSION}）为聚焦课堂讲解与现场演示，在保留全部核心功能的前提下移除了无对象的复杂度："
-              f"src 由 7707 行/53 文件精简至 6332 行/49 文件，并新增 Windows 构建链与三环境密码掩码输入，"
+              f"src 由 7707 行/53 文件精简至 6386 行/49 文件，并新增 Windows 构建链与三环境密码掩码输入，"
               f"macOS/Linux/Windows 三平台均可运行；老库 v2→v4 无损升级实测通过（4账号/484题/2记录全保留）。")
     heading(doc, "4.2. 建议", 2)
     body(doc, "需求提出方可以在使用该系统的基础上，继续搜集用户的使用需求反馈（如移动端支持、知识点维度刷题、"
@@ -629,7 +629,7 @@ LAB = [
      src_slice("service/QuizService.java", "public void startPractice", "private void runQuiz")),
     ("3.4 判分策略与题目工厂", "张艾嘉",
      "GradingStrategy 接口定义 grade / getCorrectAnswerDisplay / getTypeCode 三个方法；选择题忽略大小写与首尾空格比对；"
-     "判断题支持 T/F 与中文“对/错/正确/错误”四种输入；填空题支持 JSON 多空答案按分号逐空比对，同一空支持“/”分隔的等价答案，"
+     "判断题支持 T/F 与中文“对/错/正确/错误”四种输入；填空题支持 JSON 多空答案按分号逐空比对（半角“;”与全角“；”均可），同一空支持“/”或全角“／”分隔的等价答案，“(should) start”同时接受 start 与 should start（全角括号亦支持），多余空白含全角空格会被归一化，"
      "答案解析走手写 JsonUtil，答案含逗号/冒号/转义引号也不会误拆。GradingStrategyFactory "
      "静态注册三种策略并按 typeCode 分发。QuestionFactory 依据 question_type 字段从 ResultSet 构建对应子类对象（工厂模式），"
      "屏蔽了单表继承的多态细节。",
@@ -745,12 +745,12 @@ def gen_labreport():
               "答题练习（随机/只做未做题/按题型）、错题本与错题重做（错题本驱动复习）、每日计划与考试倒计时、"
               "学习统计与CSV导出、三环境自适应密码掩码输入等基本功能。本轮版本（v1.2）为聚焦课堂讲解与现场演示，"
               "在保留全部核心功能的前提下移除了无对象的复杂度：定时复习提醒子系统整体下线（复习改由错题本驱动），"
-              "src 由 7707 行/53 文件精简至 6332 行/49 文件；新增 Windows 构建链 build.ps1/start.cmd 与 .gitattributes 行尾统一，"
+              "src 由 7707 行/53 文件精简至 6386 行/49 文件；新增 Windows 构建链 build.ps1/start.cmd 与 .gitattributes 行尾统一，"
               "macOS/Linux/Windows 三平台均可运行。")
     body(doc, "项目综合运用了单例模式（DbUtil/Service/Dao）、工厂模式（QuestionFactory）、策略模式（GradingStrategy 体系）、"
               "模板方法模式（Question.formatDisplay、BaseDao），数据层使用 SQLite + 手写 DAO（共享单连接 + SAVEPOINT 嵌套事务 + "
               "PRAGMA user_version 增量迁移，当前 schema v4、8 张表），界面层为控制台交互，"
-              "并使用 JUnit 5 编写了 10 个测试类共 134 个自动化测试用例（含基于临时SQLite库的DAO集成测试）。")
+              "并使用 JUnit 5 编写了 12 个测试类共 147 个自动化测试用例（含基于临时SQLite库的DAO集成测试）。")
     body(doc, "小组分工：" + "；".join(f"{m}（{SID[m]}，{ROLE[m]}）" for m in MEMBERS) +
               "。其中何冠宇负责总体架构、菜单导航与文档统筹；胡娉睿负责用例编制与测试执行。")
 
@@ -784,13 +784,13 @@ def gen_labreport():
     body(doc, "其一，设计模式不是课本上的概念。当判分逻辑随着题型增加而膨胀时，策略模式让新增题型只需要增加一个实现类；"
               "工厂模式把单表继承的多态细节封装在 createFromResultSet 一个方法里，DAO 层因此保持干净。")
     body(doc, "其二，分层与单例让控制台程序也具备了清晰结构：改界面不动业务、改业务不动存储。测试期间修改注册流程顺序时，"
-              "134 个自动化测试几秒钟就告诉我们有没有改坏别的逻辑，这是手写 if-else 堆叠的程序给不了的安全感。")
+              "147 个自动化测试几秒钟就告诉我们有没有改坏别的逻辑，这是手写 if-else 堆叠的程序给不了的安全感。")
     body(doc, "其三，团队协作让我们体会到版本控制的重要性：所有功能分支都通过 git 提交合并，缺陷修复（如“请先登录”报错、菜单无法返回）"
               "都有据可查；测试同学编制的用例表成为开发同学修复缺陷的唯一依据。")
     body(doc, "其四，本轮精简让我们学会识别并移除「无对象的复杂度」。定时复习提醒子系统下线后，为它服务的全局锁、"
               "线程隔离的事务状态、退出钩子的死锁规避逻辑全都成了负债——单用户命令行程序的所有数据库访问都在主线程一条调用栈上，"
               "根本不存在需要串行化的并发。删掉后台线程后，DbUtil 改用共享单连接+普通字段事务状态，Main 只在 finally 里调一次幂等 "
-              "shutdown()，代码从 7707 行减到 6332 行而全部核心功能保留、134 个测试全绿。这让我们体会到：架构要为真实场景服务，"
+              "shutdown()，代码从 7707 行减到 6386 行而全部核心功能保留、147 个测试全绿。这让我们体会到：架构要为真实场景服务，"
               "而不是为想象中的场景预付复杂度。")
     body(doc, "其五，跨平台工程治理是实打实的收获：新增 build.ps1/start.cmd 让 Windows 双击即可运行，双构建链都强制 UTF-8 "
               "避免中文乱码；.gitattributes 统一行尾（源码 LF、cmd/bat/ps1 强制 CRLF）消除了 Mac↔Windows 协作的整文件假 diff；"
@@ -812,11 +812,11 @@ def gen_devdoc():
     body(doc, f"班级：{CLASS_NAME}    小组：{MEMBERS_LINE}    版本：{VERSION}", indent=False)
     body(doc, "本文档按照功能开发顺序记录 MindFlow 考研备考复习系统的完整搭建过程，每一步附完整源码与测试输出，可照做复现。", indent=False)
     body(doc, f"版本说明：{VERSION}（{DATE}）为课堂演示精简版——在保留全部核心功能的前提下移除了无对象的复杂度："
-              "定时复习提醒子系统整体下线（复习改由错题本驱动），src 由 7707 行/53 文件精简至 6332 行/49 文件"
+              "定时复习提醒子系统整体下线（复习改由错题本驱动），src 由 7707 行/53 文件精简至 6386 行/49 文件"
               "（Main 473→304、ConsoleUtil 345→122、DbUtil 521→371、BaseDao 242→222），"
               "新增 MaskedPassword（123行）/PasswordDialog（79行）三环境密码掩码输入与 Windows 构建链 build.ps1/start.cmd，"
               ".gitattributes 统一行尾；schema 升级至 v4（8 张表），老库 v2→v4 无损升级实测通过；"
-              "自动化测试 10 个测试类 134 用例全部通过。", indent=False)
+              "自动化测试 12 个测试类 147 用例全部通过。", indent=False)
 
     heading(doc, f"一、创建项目", 1)
     body(doc, "IntelliJ IDEA 新建 Java 项目 MindFlow，语言级别 JDK 21；不依赖 Maven/Gradle，第三方 jar 直接放入 lib/ 目录"
@@ -926,9 +926,9 @@ def gen_devdoc():
     code(doc, read_src("Main.java"))
 
     heading(doc, f"十三、单元测试", 1)
-    body(doc, "test/ 目录使用 JUnit 5 编写 10 个测试类共 134 个用例（DbIntegrationTest 41、PasswordUtilTest 17、"
-              "FillBlankGradingTest 16、FileExportUtilTest 12、JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、"
-              "ChoiceGradingTest 7、QuestionTest 6、GradingStrategyFactoryTest 4）：判分策略/工厂/实体类/密码工具（PBKDF2与旧格式兼容）/"
+    body(doc, "test/ 目录使用 JUnit 5 编写 12 个测试类共 147 个用例（DbIntegrationTest 41、PasswordUtilTest 17、"
+              "FillBlankGradingTest 21、FileExportUtilTest 12、JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、"
+              "ChoiceGradingTest 7、MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordDialogTest 2）：判分策略/工厂/实体类/密码工具（PBKDF2与旧格式兼容）/"
               "JSON解析/时间戳解析/CSV导出安全，以及基于临时SQLite库的DAO集成测试（schema版本与外键、事务回滚、SAVEPOINT嵌套、"
               "错题UPSERT重复写入原子性、连续打卡断档、批量查询消除N+1、LIKE转义、shutdown()幂等与自动重连、"
               "死表清理与迁移到最新版本校验、老库v2无损升级）。以下为判分策略测试类全文：")
