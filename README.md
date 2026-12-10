@@ -239,9 +239,9 @@ SQLite 本地存储，**8 张表**：`users` / `subjects` / `knowledge_points` /
 |---|---|
 | 定时复习提醒子系统（后台线程 + Service + DAO + Model + `review_reminders` 表） | 单用户 CLI 不需要常驻调度线程；复习改由**错题本**驱动，语义更直观。旧库由 v3→v4 迁移自动清表 |
 | `DbUtil` 的全局 `ReentrantLock`、`ThreadLocal` 事务状态、退出钩子死锁规避 | 后台线程移除后不存在并发写入，这些设施成了无对象的复杂度；**事务与嵌套 SAVEPOINT 语义完整保留** |
-| 登录失败锁定 `LoginAttemptGuard` | 课程作业、本地单机场景，不作为演示重点 |
+| 登录失败锁定 `LoginAttemptGuard`（已移除） | 课程作业、本地单机场景，不作为演示重点 |
 | WAL 日志模式 | 改为默认 `DELETE`，消除 `-wal`/`-shm` 侧车文件，方便整目录拷贝与提交 |
-| `DbUtil` 中无调用方的 `close()`/`isManaged()`/`inTransaction()`/`executeUpdate()` | 死 API，一并清理 |
+| `DbUtil` 中无调用方的 `close()`/`isManaged()`/`inTransaction()`/`executeUpdate()`（已移除） | 死 API，一并清理 |
 
 同时新增/改进：
 
@@ -253,6 +253,9 @@ SQLite 本地存储，**8 张表**：`users` / `subjects` / `knowledge_points` /
 - `build.sh` 与 `build.ps1` 均强制 UTF-8，中文输出跨平台一致
 
 > **精简前的完整版本（含全部原始文档）已另行归档保留，未删除任何文档。**
+>
+> - 代码：git 标签 `v1.1-complete`（commit `346a7ba`，src 7707 行 / 53 文件，136 测试全绿），已推送远端，可随时 checkout 复现。
+> - 代码 + 全部文档的物理归档：`/Users/dante/Code/Java/MindFlow-backup-完整版-20261210/`（40MB，36 份 docx/pptx，含 `documents/`、`提交版/`、原始 `mindflow.db`）。已验证该备份可独立编译、136 测试全绿。
 
 ---
 
