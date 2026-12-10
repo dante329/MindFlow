@@ -2,6 +2,7 @@
 -- 使用 SQLite 数据库
 
 -- 用户表
+-- 此处保留基线表结构；exam_year 由 DbUtil 的 v2→v3 迁移统一添加，兼容新库和旧库。
 CREATE TABLE IF NOT EXISTS users (
     user_id     INTEGER PRIMARY KEY AUTOINCREMENT,
     username    TEXT    NOT NULL UNIQUE,

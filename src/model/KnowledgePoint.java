@@ -70,7 +70,7 @@ public class KnowledgePoint {
 
     @Override
     public String toString() {
-        String indent = parentId == null ? "" : "  └─ ";
+        String indent = parentId == null ? "" : "    ";
         return indent + name + " (ID:" + kpId + ")";
     }
 }

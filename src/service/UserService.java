@@ -2,7 +2,6 @@ package service;
 
 import dao.SubjectDao;
 import dao.UserDao;
-import exception.AccountLockedException;
 import exception.BusinessException;
 import exception.DuplicateException;
 import model.Subject;
@@ -10,24 +9,14 @@ import model.User;
 import util.ConsoleUtil;
 import util.DbUtil;
 import util.LogUtil;
-import util.LoginAttemptGuard;
 import util.PasswordUtil;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.regex.Pattern;
 
-/**
- * 用户业务服务
- * 处理注册、登录、个人信息管理
- *
- * <p>安全要点：
- * <ul>
- *   <li>登录失败信息统一为「用户名或密码错误」，不区分用户是否存在，避免账号枚举；</li>
- *   <li>用户不存在时同样执行一次哈希校验，抹平响应时间差（计时攻击）；</li>
- *   <li>通过 {@link LoginAttemptGuard} 做失败计数与指数退避锁定，抵御暴力破解；</li>
- *   <li>老用户的 SHA-256 哈希在登录成功后被透明升级为 PBKDF2；</li>
- *   <li>注册时「插入用户 + 初始化预设科目」在同一事务内完成，避免半成品账号。</li>
- * </ul>
- */
+/** 管理注册、登录和账号设置。 */
 public class UserService {
 
     private static final UserService INSTANCE = new UserService();
@@ -41,20 +30,9 @@ public class UserService {
     /** 文本字段最大长度（防止超长输入写库） */
     private static final int MAX_TEXT_LENGTH = 64;
 
-    /**
-     * 用于「用户不存在」场景的等价耗时校验，抹平计时差异。
-     * 延迟初始化，避免拖慢程序启动。
-     */
-    private static final class DummyHashHolder {
-        private static final String DUMMY_HASH = PasswordUtil.hashPassword("timing-equalizer-dummy");
-    }
-
     private final UserDao userDao = UserDao.getInstance();
     private final SubjectDao subjectDao = SubjectDao.getInstance();
-    private final LoginAttemptGuard loginGuard = LoginAttemptGuard.getInstance();
-
-    /** 当前登录用户（会话级别）。volatile 保证后台提醒线程可见 */
-    private volatile User currentUser;
+    private User currentUser;
 
     public static UserService getInstance() {
         return INSTANCE;
@@ -63,16 +41,24 @@ public class UserService {
     /**
      * 用户注册
      */
-    public User register(String username, String password, String nickname) {
+    public User register(String username, String password) {
+        return register(username, password, null, null, null);
+    }
+
+    public User register(String username, String password, String targetSchool,
+                         String targetMajor, Integer examYear) {
         String cleanUsername = validateUsername(username);
-        String cleanNickname = validateNickname(nickname);
         validatePassword(password);
+        Integer cleanExamYear = normalizeExamYear(examYear);
 
         if (userDao.existsByUsername(cleanUsername)) {
             throw new DuplicateException("用户", "用户名", cleanUsername);
         }
 
-        User user = new User(cleanUsername, PasswordUtil.hashPassword(password), cleanNickname);
+        User user = new User(cleanUsername, PasswordUtil.hashPassword(password), cleanUsername);
+        user.setTargetSchool(truncate(targetSchool));
+        user.setTargetMajor(truncate(targetMajor));
+        user.setExamYear(cleanExamYear);
 
         // 插入用户 + 初始化四科预设科目：同一事务，要么全成功要么全回滚
         DbUtil.getInstance().executeInTransaction(conn -> {
@@ -83,63 +69,22 @@ public class UserService {
         });
 
         LogUtil.info("新用户注册成功: userId={}", user.getUserId());
-        ConsoleUtil.printSuccess("注册成功！欢迎 " + cleanNickname);
+        currentUser = user;
         return user;
     }
 
-    /**
-     * 用户登录
-     *
-     * @throws AccountLockedException 失败次数过多，账号处于锁定期
-     * @throws BusinessException      用户名或密码错误
-     */
     public User login(String username, String password) {
-        String name = username == null ? "" : username.trim();
-
-        // 1) 限流检查：锁定期内直接拒绝，连密码都不校验
-        long lockedSeconds = loginGuard.lockedSecondsRemaining(name);
-        if (lockedSeconds > 0) {
-            throw new AccountLockedException(name, lockedSeconds);
+        User user = userDao.findByUsername(username == null ? "" : username.trim());
+        if (user == null || !PasswordUtil.verifyPassword(password, user.getPassword())) {
+            throw new BusinessException("AUTH_FAILED", "用户名或密码不正确，请重试。");
         }
-
-        User user = userDao.findByUsername(name);
-
-        // 2) 用户不存在时也做一次真实哈希校验，使响应时间与「密码错误」一致
-        if (user == null) {
-            PasswordUtil.verifyPassword(password == null ? "" : password, DummyHashHolder.DUMMY_HASH);
-            handleFailure(name);
-        }
-
-        if (!PasswordUtil.verifyPassword(password == null ? "" : password, user.getPassword())) {
-            handleFailure(name);
-        }
-
-        // 3) 登录成功：清除失败计数 + 透明升级历史弱哈希
-        loginGuard.recordSuccess(name);
         if (PasswordUtil.needsRehash(user.getPassword())) {
             String upgraded = PasswordUtil.hashPassword(password);
             userDao.updatePassword(user.getUserId(), upgraded);
             user.setPassword(upgraded);
-            LogUtil.info("用户 {} 的密码哈希已升级为 {}", name, PasswordUtil.ALGORITHM_ID);
         }
-
-        this.currentUser = user;
-        ConsoleUtil.printSuccess("登录成功！欢迎回来，" + user.getNickname());
+        currentUser = user;
         return user;
-    }
-
-    /**
-     * 记录一次登录失败，必要时抛出锁定异常。
-     * 统一错误文案，避免暴露「用户名是否存在」。
-     */
-    private void handleFailure(String username) {
-        long lockSeconds = loginGuard.recordFailure(username);
-        if (lockSeconds > 0) {
-            throw new AccountLockedException(username, lockSeconds);
-        }
-        int remaining = loginGuard.remainingAttempts(username);
-        throw new BusinessException("AUTH_FAILED",
-                "用户名或密码错误" + (remaining > 0 ? "（还可尝试 " + remaining + " 次）" : ""));
     }
 
     /**
@@ -177,9 +122,6 @@ public class UserService {
             throw new BusinessException("原密码错误");
         }
         validatePassword(newPassword);
-        if (PasswordUtil.verifyPassword(newPassword, user.getPassword())) {
-            throw new BusinessException("新密码不能与原密码相同");
-        }
 
         String hashed = PasswordUtil.hashPassword(newPassword);
         userDao.updatePassword(user.getUserId(), hashed);
@@ -187,19 +129,84 @@ public class UserService {
         ConsoleUtil.printSuccess("密码修改成功");
     }
 
+    public void deleteCurrentAccount(String password) {
+        User user = getCurrentUser();
+        if (!PasswordUtil.verifyPassword(password, user.getPassword())) {
+            throw new BusinessException("密码不正确，账号未删除。");
+        }
+        if (userDao.deleteById(user.getUserId()) == 0) {
+            throw new BusinessException("账号已不存在。");
+        }
+        currentUser = null;
+    }
+
     /**
      * 更新个人信息
      */
     public void updateProfile(String nickname, String targetSchool, String targetMajor, String examDate) {
+        updateProfile(nickname, targetSchool, targetMajor, getCurrentUser().getExamYear(), examDate);
+    }
+
+    public void updateProfile(String nickname, String targetSchool, String targetMajor,
+                              Integer examYear, String examDate) {
         User user = getCurrentUser();
+        String cleanExamDate = normalizeExamDate(examDate);
+        Integer cleanExamYear = normalizeExamYear(examYear);
         if (nickname != null && !nickname.isBlank()) {
             user.setNickname(validateNickname(nickname));
         }
         user.setTargetSchool(truncate(targetSchool));
         user.setTargetMajor(truncate(targetMajor));
-        user.setExamDate(examDate);
+        user.setExamYear(cleanExamYear);
+        user.setExamDate(cleanExamDate);
         userDao.update(user);
         ConsoleUtil.printSuccess("个人信息已更新");
+    }
+
+    public void setExamDate(String examDate) {
+        User user = getCurrentUser();
+        String date = normalizeExamDate(examDate);
+        userDao.updateExamDate(user.getUserId(), date);
+        user.setExamDate(date);
+        ConsoleUtil.printSuccess(date == null ? "考试日期已清除。" : "考试日期已保存。");
+    }
+
+    public String getExamCountdown() {
+        String value = getCurrentUser().getExamDate();
+        if (value == null || value.isBlank()) {
+            return "还没设置考试日期，可在每日计划里设置。";
+        }
+        try {
+            LocalDate date = LocalDate.parse(value);
+            long days = ChronoUnit.DAYS.between(LocalDate.now(), date);
+            if (days > 0) {
+                return "距离考试还有 " + days + " 天（" + date + "）。";
+            }
+            if (days == 0) {
+                return "今天是设置的考试日期（" + date + "）。";
+            }
+            return "设置的考试日期已过去 " + (-days) + " 天，可在每日计划里修改。";
+        } catch (DateTimeParseException e) {
+            return "考试日期格式不正确，请在每日计划里重新设置。";
+        }
+    }
+
+    private Integer normalizeExamYear(Integer examYear) {
+        if (examYear != null && (examYear < 1000 || examYear > 9999)) {
+            throw new BusinessException("考试年份需为四位数字，例如 2027。");
+        }
+        return examYear;
+    }
+
+    private String normalizeExamDate(String examDate) {
+        if (examDate == null || examDate.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(examDate.trim()).toString();
+        } catch (DateTimeParseException e) {
+            throw new BusinessException("日期格式不正确，请按 2027-12-25 这样的格式填写。");
+        }
     }
 
     // ==================== 校验 ====================
@@ -224,7 +231,7 @@ public class UserService {
     }
 
     /**
-     * 密码强度校验：长度 8~128，且必须同时包含字母和数字
+     * 检查密码长度
      */
     private void validatePassword(String password) {
         String reason = PasswordUtil.checkPasswordPolicy(password);

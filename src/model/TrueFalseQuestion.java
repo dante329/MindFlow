@@ -24,9 +24,9 @@ public class TrueFalseQuestion extends Question {
      */
     public String getAnswerDisplay() {
         if ("T".equalsIgnoreCase(getAnswer())) {
-            return "正确 ✓";
+            return "正确";
         } else if ("F".equalsIgnoreCase(getAnswer())) {
-            return "错误 ✗";
+            return "错误";
         }
         return getAnswer();
     }

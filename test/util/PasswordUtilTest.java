@@ -128,13 +128,13 @@ class PasswordUtilTest {
     }
 
     @Test
-    void digitsOnlyPasswordShouldBeRejected() {
-        assertNotNull(PasswordUtil.checkPasswordPolicy("12345678"));
+    void digitsOnlyPasswordShouldBeAccepted() {
+        assertNull(PasswordUtil.checkPasswordPolicy("123456"));
     }
 
     @Test
-    void lettersOnlyPasswordShouldBeRejected() {
-        assertNotNull(PasswordUtil.checkPasswordPolicy("abcdefgh"));
+    void lettersOnlyPasswordShouldBeAccepted() {
+        assertNull(PasswordUtil.checkPasswordPolicy("abcdef"));
     }
 
     @Test

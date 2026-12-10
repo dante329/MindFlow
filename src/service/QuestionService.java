@@ -5,12 +5,12 @@ import exception.BusinessException;
 import factory.QuestionFactory;
 import model.ChoiceQuestion;
 import model.FillBlankQuestion;
-import model.KnowledgePoint;
 import model.Question;
 import model.TrueFalseQuestion;
 import util.ConsoleUtil;
 import util.DbUtil;
 import util.JsonUtil;
+import strategy.GradingStrategyFactory;
 
 import java.util.List;
 
@@ -113,17 +113,11 @@ public class QuestionService {
             return;
         }
 
-        String content = ConsoleUtil.readLine("题目内容");
-        int difficulty = ConsoleUtil.readInt("难度 (1-5)", Question.MIN_DIFFICULTY, Question.MAX_DIFFICULTY);
-
-        // 知识点（可选）
-        Integer kpId = null;
-        List<KnowledgePoint> kps = SubjectService.getInstance().getKnowledgePoints(subjectId);
-        if (!kps.isEmpty() && ConsoleUtil.confirm("是否关联知识点？")) {
-            SubjectService.getInstance().displayKnowledgePoints(subjectId);
-            int kpChoice = ConsoleUtil.readInt("知识点编号", 1, kps.size());
-            kpId = kps.get(kpChoice - 1).getKpId();
+        String content = ConsoleUtil.readLine("题目内容（直接回车返回）");
+        if (content.isEmpty()) {
+            return;
         }
+        int difficulty = ConsoleUtil.readInt("难度 1 到 5", Question.MIN_DIFFICULTY, Question.MAX_DIFFICULTY, 3);
 
         String explanation = ConsoleUtil.readLine("解析（可留空）");
 
@@ -134,17 +128,15 @@ public class QuestionService {
                 String optC = ConsoleUtil.readLine("选项 C");
                 String optD = ConsoleUtil.readLine("选项 D");
                 String answer = ConsoleUtil.readLine("正确答案 (A/B/C/D)").toUpperCase();
-                addChoiceQuestion(subjectId, kpId, difficulty, content, optA, optB, optC, optD, answer, explanation);
+                addChoiceQuestion(subjectId, null, difficulty, content, optA, optB, optC, optD, answer, explanation);
             }
             case 2 -> {
                 String answer = ConsoleUtil.readLine("答案 (T=正确 / F=错误)").toUpperCase();
-                addTrueFalseQuestion(subjectId, kpId, difficulty, content, answer, explanation);
+                addTrueFalseQuestion(subjectId, null, difficulty, content, answer, explanation);
             }
             case 3 -> {
-                ConsoleUtil.printInfo("多个空的答案用 JSON 格式: {\"1\":\"答案1\",\"2\":\"答案2\"}");
-                ConsoleUtil.printInfo("单个空直接写答案即可");
                 String answer = ConsoleUtil.readLine("答案");
-                addFillBlankQuestion(subjectId, kpId, difficulty, content, answer, explanation);
+                addFillBlankQuestion(subjectId, null, difficulty, content, answer, explanation);
             }
             default -> ConsoleUtil.printInfo("已取消添加");
         }
@@ -162,10 +154,10 @@ public class QuestionService {
         ConsoleUtil.printHeader("题目列表 (" + questions.size() + " 题)");
         for (int i = 0; i < questions.size(); i++) {
             Question q = questions.get(i);
-            System.out.printf("  [%d] %s | 难度:%s | ID:%d%n",
+            System.out.printf("  [%d] %s | 难度:%d/5 | ID:%d%n",
                     i + 1,
                     q.getQuestionType().getDisplayName(),
-                    "★".repeat(q.getDifficulty()),
+                    q.getDifficulty(),
                     q.getQuestionId());
             System.out.println("      " + truncate(q.getContent(), 60));
         }
@@ -196,6 +188,14 @@ public class QuestionService {
      */
     public List<Question> searchQuestions(int subjectId, String keyword) {
         return questionDao.search(subjectId, keyword == null ? "" : keyword.trim());
+    }
+
+    public void showQuestionDetails(Question question) {
+        System.out.println(question.formatDisplay());
+        System.out.println(GradingStrategyFactory.getStrategy(question.getTypeCode())
+                .getCorrectAnswerDisplay(question));
+        String explanation = question.getExplanation();
+        System.out.println(explanation == null || explanation.isBlank() ? "暂无解析。" : "解析：" + explanation);
     }
 
     // ==================== 校验 ====================

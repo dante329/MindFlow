@@ -43,7 +43,7 @@ public class PasswordUtil {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /** 密码强度策略：最小长度 */
-    public static final int MIN_PASSWORD_LENGTH = 8;
+    public static final int MIN_PASSWORD_LENGTH = 6;
     /** 密码强度策略：最大长度（防止 DoS 型超长输入） */
     public static final int MAX_PASSWORD_LENGTH = 128;
 
@@ -112,7 +112,7 @@ public class PasswordUtil {
     }
 
     /**
-     * 校验密码强度：长度 [8,128]，且至少包含字母与数字。
+     * 检查密码长度。
      *
      * @return null 表示通过；否则返回不通过的原因（可直接展示给用户）
      */
@@ -122,16 +122,6 @@ public class PasswordUtil {
         }
         if (rawPassword.length() > MAX_PASSWORD_LENGTH) {
             return "密码最多 " + MAX_PASSWORD_LENGTH + " 个字符";
-        }
-        boolean hasLetter = false;
-        boolean hasDigit = false;
-        for (int i = 0; i < rawPassword.length(); i++) {
-            char c = rawPassword.charAt(i);
-            if (Character.isLetter(c)) hasLetter = true;
-            else if (Character.isDigit(c)) hasDigit = true;
-        }
-        if (!hasLetter || !hasDigit) {
-            return "密码需同时包含字母和数字";
         }
         return null;
     }

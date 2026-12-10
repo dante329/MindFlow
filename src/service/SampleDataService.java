@@ -52,8 +52,6 @@ public class SampleDataService {
             return; // 已有数据，跳过
         }
 
-        ConsoleUtil.printInfo("检测到题库为空，正在导入示例题目...");
-
         // 找到各科目的 ID
         Integer politicsId = null, englishId = null, mathId = null, majorId = null;
         for (Subject s : subjects) {
@@ -86,7 +84,9 @@ public class SampleDataService {
             return count;
         });
 
-        ConsoleUtil.printSuccess("示例数据导入完成！共导入 " + imported + " 道题目");
+        if (imported > 0) {
+            ConsoleUtil.printInfo("题库已加入 " + imported + " 道示例题。");
+        }
     }
 
     // ==================== 政治题目 ====================

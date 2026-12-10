@@ -13,6 +13,7 @@ public class User {
     private String nickname;
     private String targetSchool;
     private String targetMajor;
+    private Integer examYear;
     private String examDate;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -76,6 +77,14 @@ public class User {
         this.targetMajor = targetMajor;
     }
 
+    public Integer getExamYear() {
+        return examYear;
+    }
+
+    public void setExamYear(Integer examYear) {
+        this.examYear = examYear;
+    }
+
     public String getExamDate() {
         return examDate;
     }
@@ -108,6 +117,7 @@ public class User {
                 ", nickname='" + nickname + '\'' +
                 ", targetSchool='" + targetSchool + '\'' +
                 ", targetMajor='" + targetMajor + '\'' +
+                ", examYear=" + examYear +
                 ", examDate='" + examDate + '\'' +
                 '}';
     }

@@ -29,13 +29,7 @@ public class WrongQuestion {
      * 获取掌握程度的中文描述
      */
     public String getMasteryDisplay() {
-        return switch (masteryLevel) {
-            case 0 -> "❌ 未掌握";
-            case 1 -> "🔶 部分掌握";
-            case 2 -> "🔷 基本掌握";
-            case 3 -> "✅ 已掌握";
-            default -> "未知";
-        };
+        return masteryLevel >= 3 ? "已重做" : "待重做";
     }
 
     // ==================== Getters & Setters ====================

@@ -1,15 +1,14 @@
 package service;
 
 import dao.AnswerRecordDao;
-import dao.DailyPlanDao;
 import dao.QuestionDao;
-import dao.StudySessionDao;
 import dao.WrongQuestionDao;
 import model.Subject;
 import util.ConsoleUtil;
 import util.FileExportUtil;
 
 import java.io.IOException;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,9 +29,7 @@ public class StatisticsService {
 
     private static final StatisticsService INSTANCE = new StatisticsService();
     private final AnswerRecordDao answerRecordDao = AnswerRecordDao.getInstance();
-    private final StudySessionDao sessionDao = StudySessionDao.getInstance();
     private final WrongQuestionDao wrongQuestionDao = WrongQuestionDao.getInstance();
-    private final DailyPlanDao planDao = DailyPlanDao.getInstance();
     private final QuestionDao questionDao = QuestionDao.getInstance();
 
     public static StatisticsService getInstance() {
@@ -44,65 +41,57 @@ public class StatisticsService {
      */
     public void showDashboard() {
         int userId = UserService.getInstance().getCurrentUser().getUserId();
-
-        ConsoleUtil.printHeader("学习统计面板");
-
-        // 总体数据
-        int totalAnswered = answerRecordDao.countByUser(userId);
-        int totalCorrect = answerRecordDao.countCorrectByUser(userId);
-        double overallAccuracy = totalAnswered > 0 ? (totalCorrect * 100.0 / totalAnswered) : 0;
-
-        System.out.println("  ┌─── 总体数据 ───┐");
-        System.out.printf("  │ 总答题数:  %5d  │%n", totalAnswered);
-        System.out.printf("  │ 总正确数:  %5d  │%n", totalCorrect);
-        System.out.printf("  │ 总正确率:  %5.1f%% │%n", overallAccuracy);
-        System.out.println("  └─────────────────┘");
-        System.out.println();
-
-        // 今日数据
-        int[] todayStats = answerRecordDao.todayStats(userId); // 1 次查询取回答题数与正确数
-        long todayMinutes = sessionDao.sumTodayDuration(userId) / 60000;
-
-        System.out.println("  ┌─── 今日数据 ───");
-        System.out.printf("  │ 今日答题:  %5d  │%n", todayStats[0]);
-        System.out.printf("  │ 今日正确:  %5d  │%n", todayStats[1]);
-        System.out.printf("  │ 今日时长:  %5d分 │%n", todayMinutes);
-        System.out.println("  └─────────────────┘");
-        System.out.println();
-
-        // 各科数据（批量统计，消除 N+1）
-        List<Subject> subjects = SubjectService.getInstance().getMySubjects();
-        if (!subjects.isEmpty()) {
-            List<Integer> subjectIds = subjects.stream().map(Subject::getSubjectId).toList();
-            Map<Integer, int[]> stats = answerRecordDao.statsBySubjects(userId, subjectIds);
-            Map<Integer, Integer> questionCounts = questionDao.countBySubjects(subjectIds);
-
-            System.out.println("  ┌─── 各科正确率 ───┐");
-            for (Subject s : subjects) {
-                int[] stat = stats.getOrDefault(s.getSubjectId(), new int[]{0, 0});
-                int sTotal = stat[0];
-                int sCorrect = stat[1];
-                double sAcc = sTotal > 0 ? (sCorrect * 100.0 / sTotal) : 0;
-                String bar = renderBar(sAcc, 20);
-                System.out.printf("  │ %-6s %5.1f%% %s │ 题库%d题%n",
-                        s.getName(), sAcc, bar, questionCounts.getOrDefault(s.getSubjectId(), 0));
-            }
-            System.out.println("  └────────────────────┘");
+        int total = answerRecordDao.countByUser(userId);
+        int correct = answerRecordDao.countCorrectByUser(userId);
+        int[] today = answerRecordDao.todayStats(userId);
+        int[] wrong = wrongQuestionDao.summary(userId);
+        ConsoleUtil.printHeader("学习统计");
+        System.out.printf("今天：做了 %d 题，答对 %d 题。%n", today[0], today[1]);
+        System.out.printf("累计：做了 %d 题，答对 %d 题。%n", total, correct);
+        if (total > 0) {
+            System.out.printf("正确率：%.1f%%%n", 100.0 * correct / total);
         }
+        System.out.printf("待重做错题：%d 题。%n", wrong[1]);
+    }
 
-        // 错题数据
-        int[] wrongSummary = wrongQuestionDao.summary(userId);
-        System.out.println();
-        System.out.printf("  错题: %d 题 (未掌握: %d)%n", wrongSummary[0], wrongSummary[1]);
-
-        // 复习数据
-        System.out.printf("  待复习: %d 题 (今日到期: %d)%n",
-                ReviewService.getInstance().countPending(userId),
-                ReviewService.getInstance().countDue(userId));
-
-        // 打卡数据：连续 vs 近30天完成
-        System.out.printf("  连续打卡: %d 天 | 近30天完成: %d 天%n",
-                planDao.countStreak(userId), planDao.countCompletedDays(userId, 30));
+    public void showRecentAnswers() {
+        int userId = UserService.getInstance().getCurrentUser().getUserId();
+        var records = answerRecordDao.findRecent(userId, 20);
+        if (records.isEmpty()) {
+            ConsoleUtil.printInfo("还没有答题记录，先去刷几题吧。");
+            return;
+        }
+        var questions = questionDao.findByIds(records.stream().map(r -> r.getQuestionId()).toList());
+        var formatter = DateTimeFormatter.ofPattern("MM-dd HH:mm");
+        while (true) {
+            ConsoleUtil.printHeader("最近答题记录（最多 20 条）");
+            for (int i = 0; i < records.size(); i++) {
+                var record = records.get(i);
+                var question = questions.get(record.getQuestionId());
+                String content = question == null ? "题目已删除" : question.getContent().replace('\n', ' ');
+                if (content.length() > 40) {
+                    content = content.substring(0, 40) + "...";
+                }
+                String time = record.getAnsweredAt() == null ? "时间未记录" : record.getAnsweredAt().format(formatter);
+                System.out.printf("  %d. %s | %s | %s%n", i + 1, time,
+                        record.isCorrect() ? "答对" : "答错", content);
+            }
+            int choice = ConsoleUtil.readInt("输入序号查看详情，0 返回", 0, records.size(), 0);
+            if (choice == 0) {
+                return;
+            }
+            var record = records.get(choice - 1);
+            var question = questions.get(record.getQuestionId());
+            ConsoleUtil.printHeader("答题详情");
+            System.out.println("我的答案：" + record.getUserAnswer());
+            System.out.println("结果：" + (record.isCorrect() ? "答对" : "答错"));
+            if (question != null) {
+                QuestionService.getInstance().showQuestionDetails(question);
+            } else {
+                ConsoleUtil.printInfo("题目已删除。");
+            }
+            ConsoleUtil.pause();
+        }
     }
 
     /**
@@ -141,14 +130,5 @@ public class StatisticsService {
         } catch (IOException e) {
             ConsoleUtil.printError("导出失败: " + e.getMessage());
         }
-    }
-
-    /**
-     * 渲染简易进度条
-     */
-    private String renderBar(double percent, int width) {
-        int filled = (int) (percent / 100 * width);
-        int empty = width - filled;
-        return "█".repeat(Math.max(0, filled)) + "░".repeat(Math.max(0, empty));
     }
 }

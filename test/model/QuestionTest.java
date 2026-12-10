@@ -17,7 +17,7 @@ class QuestionTest {
         assertTrue(display.contains("选择题"));
         assertTrue(display.contains("A. implements"));
         assertTrue(display.contains("B. extends"));
-        assertTrue(display.contains("★★★"));
+        assertTrue(display.contains("难度 3/5"));
     }
 
     @Test
@@ -49,11 +49,10 @@ class QuestionTest {
     }
 
     @Test
-    void difficultyStarsShouldMatchLevel() {
+    void difficultyShouldShowLevel() {
         ChoiceQuestion q = new ChoiceQuestion(1, 5, "难题", "a", "b", "c", "d", "A");
         String display = q.formatDisplay();
-        assertTrue(display.contains("★★★★★"));
-        assertFalse(display.contains("☆"));
+        assertTrue(display.contains("难度 5/5"));
     }
 
     @Test

@@ -44,7 +44,7 @@ public class DailyPlanDao extends BaseDao<DailyPlan> {
      * 查询某天的计划
      */
     public List<DailyPlan> findByDate(int userId, LocalDate date) {
-        String sql = "SELECT * FROM daily_plans WHERE user_id = ? AND plan_date = ? ORDER BY created_at";
+        String sql = "SELECT * FROM daily_plans WHERE user_id = ? AND plan_date = ? ORDER BY created_at, plan_id";
         return queryList(sql, ROW_MAPPER, userId, date.toString());
     }
 
@@ -61,6 +61,11 @@ public class DailyPlanDao extends BaseDao<DailyPlan> {
     public void updateActualCount(int planId, int actualCount) {
         String sql = "UPDATE daily_plans SET actual_count = ?, is_completed = CASE WHEN ? >= target_count THEN 1 ELSE 0 END WHERE plan_id = ?";
         update(sql, actualCount, actualCount, planId);
+    }
+
+    public void updateTarget(int planId, int target, int actual) {
+        String sql = "UPDATE daily_plans SET target_count = ?, actual_count = ?, is_completed = ? WHERE plan_id = ?";
+        update(sql, target, actual, actual >= target ? 1 : 0, planId);
     }
 
     /**
@@ -86,7 +91,7 @@ public class DailyPlanDao extends BaseDao<DailyPlan> {
      */
     public List<DailyPlan> findRecent(int userId, int days) {
         String sql = "SELECT * FROM daily_plans WHERE user_id = ? AND plan_date >= date('now', 'localtime', '-' || ? || ' days') ORDER BY plan_date DESC";
-        return queryList(sql, ROW_MAPPER, userId, days);
+        return queryList(sql, ROW_MAPPER, userId, Math.max(0, days - 1));
     }
 
     /**

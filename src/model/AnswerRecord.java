@@ -89,7 +89,7 @@ public class AnswerRecord {
         return "AnswerRecord{" +
                 "questionId=" + questionId +
                 ", answer='" + userAnswer + '\'' +
-                ", correct=" + (correct ? "✓" : "✗") +
+                ", correct=" + correct +
                 ", time=" + timeSpentMs + "ms" +
                 '}';
     }

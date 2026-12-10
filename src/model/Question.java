@@ -64,8 +64,7 @@ public abstract class Question {
         int level = getDifficulty();
         StringBuilder sb = new StringBuilder();
         sb.append("[").append(getQuestionType().getDisplayName()).append("] ");
-        sb.append("(难度:").append("★".repeat(level))
-                .append("☆".repeat(MAX_DIFFICULTY - level)).append(") ");
+        sb.append("难度 ").append(level).append("/").append(MAX_DIFFICULTY);
         sb.append("\n").append(getContent());
         return sb.toString();
     }

@@ -42,15 +42,12 @@ public class WrongQuestionDao extends BaseDao<WrongQuestion> {
     }
 
     /**
-     * 答对时提升掌握程度；达到 3 级时标记为已掌握
+     * 答对后移出待重做列表。
      */
-    public void improveMastery(int userId, int questionId) {
+    public void markResolved(int userId, int questionId) {
         String sql = """
                 UPDATE wrong_questions
-                SET mastery_level = MIN(mastery_level + 1, 3),
-                    resolved_at = CASE WHEN mastery_level + 1 >= 3
-                                       THEN datetime('now', 'localtime')
-                                       ELSE resolved_at END
+                SET mastery_level = 3, resolved_at = datetime('now', 'localtime')
                 WHERE user_id = ? AND question_id = ? AND mastery_level < 3
                 """;
         update(sql, userId, questionId);

@@ -54,7 +54,7 @@ public class UserDao extends BaseDao<User> {
      * 约束冲突也会被转换为 {@link DuplicateException}，不会产生重复账号。
      */
     public int insert(User user) {
-        String sql = "INSERT INTO users (username, password, nickname, target_school, target_major, exam_date) VALUES (?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO users (username, password, nickname, target_school, target_major, exam_year, exam_date) VALUES (?, ?, ?, ?, ?, ?, ?)";
         try {
             return insertAndReturnKey(sql,
                     user.getUsername(),
@@ -62,6 +62,7 @@ public class UserDao extends BaseDao<User> {
                     user.getNickname(),
                     user.getTargetSchool(),
                     user.getTargetMajor(),
+                    user.getExamYear(),
                     user.getExamDate());
         } catch (RuntimeException e) {
             if (isUniqueConstraintViolation(e)) {
@@ -75,11 +76,12 @@ public class UserDao extends BaseDao<User> {
      * 更新用户信息
      */
     public int update(User user) {
-        String sql = "UPDATE users SET nickname = ?, target_school = ?, target_major = ?, exam_date = ?, updated_at = datetime('now', 'localtime') WHERE user_id = ?";
+        String sql = "UPDATE users SET nickname = ?, target_school = ?, target_major = ?, exam_year = ?, exam_date = ?, updated_at = datetime('now', 'localtime') WHERE user_id = ?";
         return update(sql,
                 user.getNickname(),
                 user.getTargetSchool(),
                 user.getTargetMajor(),
+                user.getExamYear(),
                 user.getExamDate(),
                 user.getUserId());
     }
@@ -90,6 +92,15 @@ public class UserDao extends BaseDao<User> {
     public int updatePassword(int userId, String hashedPassword) {
         String sql = "UPDATE users SET password = ?, updated_at = datetime('now', 'localtime') WHERE user_id = ?";
         return update(sql, hashedPassword, userId);
+    }
+
+    public int updateExamDate(int userId, String examDate) {
+        return update("UPDATE users SET exam_date = ?, updated_at = datetime('now', 'localtime') WHERE user_id = ?",
+                examDate, userId);
+    }
+
+    public int deleteById(int userId) {
+        return update("DELETE FROM users WHERE user_id = ?", userId);
     }
 
     /**
@@ -122,6 +133,8 @@ public class UserDao extends BaseDao<User> {
         user.setNickname(rs.getString("nickname"));
         user.setTargetSchool(rs.getString("target_school"));
         user.setTargetMajor(rs.getString("target_major"));
+        int examYear = rs.getInt("exam_year");
+        user.setExamYear(rs.wasNull() ? null : examYear);
         user.setExamDate(rs.getString("exam_date"));
 
         LocalDateTime createdAt = TimestampUtil.parseDateTime(rs.getString("created_at"));

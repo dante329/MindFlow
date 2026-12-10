@@ -28,26 +28,6 @@ public class DailyPlan {
         this.targetCount = targetCount;
     }
 
-    /**
-     * 计算完成百分比
-     */
-    public int getProgressPercent() {
-        if (targetCount <= 0) return 0;
-        return Math.min(100, (actualCount * 100) / targetCount);
-    }
-
-    /**
-     * 获取进度条显示
-     */
-    public String getProgressBar() {
-        int percent = getProgressPercent();
-        int filled = percent / 5; // 20格
-        int empty = 20 - filled;
-        return "[" + "█".repeat(filled) + "░".repeat(empty) + "] " + percent + "%";
-    }
-
-    // ==================== Getters & Setters ====================
-
     public int getPlanId() {
         return planId;
     }

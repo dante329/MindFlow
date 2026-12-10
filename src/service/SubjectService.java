@@ -161,11 +161,9 @@ public class SubjectService {
         String[] options = subjects.stream()
                 .map(s -> s.getName() + " (" + counts.getOrDefault(s.getSubjectId(), 0) + "题)")
                 .toArray(String[]::new);
+        ConsoleUtil.printHeader("选择科目");
         int choice = ConsoleUtil.selectFromMenuWithBack(options);
-        if (choice == 0) {
-            throw new BusinessException("已取消选择");
-        }
-        return subjects.get(choice - 1);
+        return choice == 0 ? null : subjects.get(choice - 1);
     }
 
     // ==================== 知识点管理 ====================

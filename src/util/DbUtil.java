@@ -53,6 +53,11 @@ public class DbUtil {
                     // 今日答题统计高频查询的复合索引
                     "CREATE INDEX IF NOT EXISTS idx_answer_records_user_time "
                             + "ON answer_records(user_id, answered_at)"
+            },
+            // ---- v2 → v3 ----
+            new String[]{
+                    "ALTER TABLE users ADD COLUMN exam_year INTEGER "
+                            + "CHECK (exam_year IS NULL OR exam_year BETWEEN 1000 AND 9999)"
             }
     };
 

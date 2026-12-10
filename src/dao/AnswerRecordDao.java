@@ -45,6 +45,12 @@ public class AnswerRecordDao extends BaseDao<AnswerRecord> {
         return queryList(sql, ROW_MAPPER, userId);
     }
 
+    public List<AnswerRecord> findRecent(int userId, int limit) {
+        String sql = "SELECT * FROM answer_records WHERE user_id = ? "
+                + "ORDER BY answered_at DESC, record_id DESC LIMIT ?";
+        return queryList(sql, ROW_MAPPER, userId, limit);
+    }
+
     /**
      * 查询用户对某题的答题记录
      */

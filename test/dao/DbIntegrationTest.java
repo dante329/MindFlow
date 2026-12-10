@@ -1,10 +1,10 @@
 package dao;
 
+import exception.BusinessException;
 import model.AnswerRecord;
 import model.ChoiceQuestion;
 import model.DailyPlan;
 import model.Question;
-import model.ReviewReminder;
 import model.Subject;
 import model.User;
 import model.WrongQuestion;
@@ -12,7 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import service.ReviewService;
+import service.UserService;
 import util.DbUtil;
 import util.PasswordUtil;
 
@@ -70,6 +70,7 @@ class DbIntegrationTest {
 
     @AfterEach
     void tearDown() {
+        UserService.getInstance().logout();
         DbUtil.resetInstanceForTest();
         System.clearProperty("mindflow.db.path");
     }
@@ -178,15 +179,16 @@ class DbIntegrationTest {
     }
 
     @Test
-    void improveMasteryShouldCapAtLevelThree() {
+    void correctAnswerShouldResolveTheWrongQuestionUntilItIsMissedAgain() {
         WrongQuestionDao dao = WrongQuestionDao.getInstance();
         dao.addOrUpdate(userId, questionId);
-        for (int i = 0; i < 5; i++) {
-            dao.improveMastery(userId, questionId);
-        }
+        dao.markResolved(userId, questionId);
         List<WrongQuestion> wrongs = dao.findByUserId(userId);
         assertEquals(3, wrongs.get(0).getMasteryLevel());
-        assertNotNull(wrongs.get(0).getResolvedAt(), "达到 3 级应记录掌握时间");
+        assertNotNull(wrongs.get(0).getResolvedAt());
+        assertTrue(dao.findUnresolved(userId, 1).isEmpty());
+        dao.addOrUpdate(userId, questionId);
+        assertEquals(1, dao.findUnresolved(userId, 1).size());
     }
 
     @Test
@@ -230,138 +232,11 @@ class DbIntegrationTest {
         assertEquals(1, summary[0]);
         assertEquals(1, summary[1]);
 
-        dao.improveMastery(userId, questionId);
-        dao.improveMastery(userId, questionId);
-        dao.improveMastery(userId, questionId);
+        dao.markResolved(userId, questionId);
 
         summary = dao.summary(userId);
         assertEquals(1, summary[0]);
         assertEquals(0, summary[1], "掌握后应不再计入未掌握");
-    }
-
-    // ==================== 艾宾浩斯复习闭环 ====================
-
-    @Test
-    void scheduleAfterPracticeShouldCreateSinglePendingReminder() {
-        ReviewService review = ReviewService.getInstance();
-        review.scheduleAfterPractice(userId, questionId, false);
-        review.scheduleAfterPractice(userId, questionId, false);
-        review.scheduleAfterPractice(userId, questionId, false);
-
-        assertEquals(1, review.countPending(userId), "重复排期必须幂等，不能刷出多条提醒");
-
-        ReviewReminder pending = ReviewReminderDao.getInstance().findPending(userId, questionId);
-        assertNotNull(pending);
-        assertEquals(1, pending.getReviewStage());
-        assertEquals(LocalDate.now().plusDays(1).toString(), pending.getReviewDate());
-    }
-
-    @Test
-    void completeReviewShouldAdvanceToNextStage() {
-        ReviewService review = ReviewService.getInstance();
-        review.scheduleAfterPractice(userId, questionId, true);
-        ReviewReminder stage1 = ReviewReminderDao.getInstance().findPending(userId, questionId);
-
-        // 模拟第 1 阶段到期后复习并答对
-        ReviewReminder next = review.completeReview(stage1, true);
-
-        assertNotNull(next, "答对应排入下一阶段");
-        assertEquals(2, next.getReviewStage());
-        assertEquals(LocalDate.now().plusDays(ReviewReminder.getIntervalDays(2)).toString(),
-                next.getReviewDate());
-
-        // 旧提醒已标记完成，新的待复习提醒只有一条
-        assertTrue(stage1.isReviewed() || ReviewReminderDao.getInstance()
-                .findPending(userId, questionId).getReviewStage() == 2);
-        assertEquals(1, review.countPending(userId));
-    }
-
-    @Test
-    void completeReviewShouldWalkThroughAllSevenStages() {
-        ReviewService review = ReviewService.getInstance();
-        review.scheduleAfterPractice(userId, questionId, true);
-
-        int stage = 1;
-        ReviewReminder current = ReviewReminderDao.getInstance().findPending(userId, questionId);
-        while (current != null && stage < ReviewReminder.MAX_STAGE) {
-            ReviewReminder next = review.completeReview(current, true);
-            assertNotNull(next, "第 " + stage + " 阶段答对应继续排期");
-            assertEquals(stage + 1, next.getReviewStage());
-            assertEquals(LocalDate.now().plusDays(ReviewReminder.getIntervalDays(stage + 1)).toString(),
-                    next.getReviewDate());
-            stage = next.getReviewStage();
-            current = next;
-        }
-
-        assertEquals(ReviewReminder.MAX_STAGE, stage, "应能一路推进到第 7 阶段");
-
-        // 第 7 阶段完成后不再排期，记忆周期结束
-        ReviewReminder afterLast = review.completeReview(current, true);
-        assertNull(afterLast, "完成全部阶段后不应再排新的提醒");
-        assertEquals(0, review.countPending(userId));
-    }
-
-    @Test
-    void wrongAnswerDuringReviewShouldResetToStageOne() {
-        ReviewService review = ReviewService.getInstance();
-        review.scheduleAfterPractice(userId, questionId, true);
-        ReviewReminder stage1 = ReviewReminderDao.getInstance().findPending(userId, questionId);
-
-        // 推进到第 3 阶段
-        ReviewReminder stage2 = review.completeReview(stage1, true);
-        ReviewReminder stage3 = review.completeReview(stage2, true);
-        assertEquals(3, stage3.getReviewStage());
-
-        // 第 3 阶段答错 → 回到第 1 阶段，次日重复习
-        ReviewReminder next = review.completeReview(stage3, false);
-        assertNull(next, "答错不排下一阶段");
-
-        ReviewReminder pending = ReviewReminderDao.getInstance().findPending(userId, questionId);
-        assertNotNull(pending);
-        assertEquals(1, pending.getReviewStage());
-        assertEquals(LocalDate.now().plusDays(1).toString(), pending.getReviewDate());
-    }
-
-    @Test
-    void wrongAnswerInPracticeShouldResetPendingStage() {
-        ReviewService review = ReviewService.getInstance();
-        review.scheduleAfterPractice(userId, questionId, true);
-        ReviewReminder stage1 = ReviewReminderDao.getInstance().findPending(userId, questionId);
-        ReviewReminder stage2 = review.completeReview(stage1, true);
-        assertEquals(2, stage2.getReviewStage());
-
-        // 练习中又答错 → 阶段归零重来
-        review.scheduleAfterPractice(userId, questionId, false);
-        ReviewReminder pending = ReviewReminderDao.getInstance().findPending(userId, questionId);
-        assertEquals(1, pending.getReviewStage());
-        assertEquals(LocalDate.now().plusDays(1).toString(), pending.getReviewDate());
-        assertEquals(1, review.countPending(userId));
-    }
-
-    @Test
-    void dueRemindersShouldBeListedAndCounted() {
-        ReviewService review = ReviewService.getInstance();
-        review.scheduleAfterPractice(userId, questionId, true);
-        ReviewReminder pending = ReviewReminderDao.getInstance().findPending(userId, questionId);
-
-        // 手动把复习日期改到今天之前，模拟到期
-        ReviewReminderDao.getInstance().resetToStage(pending.getReminderId(), 1,
-                LocalDate.now().minusDays(1).toString());
-
-        assertEquals(1, review.countDue(userId));
-        assertEquals(1, review.findDue(userId, 10).size());
-    }
-
-    @Test
-    void purgeReviewedShouldKeepOnlyRecentRecords() {
-        ReviewService review = ReviewService.getInstance();
-        review.scheduleAfterPractice(userId, questionId, true);
-        ReviewReminder r = ReviewReminderDao.getInstance().findPending(userId, questionId);
-        review.completeReview(r, true); // 产生 1 条已复习 + 1 条待复习
-
-        int purged = review.purgeReviewed(userId, 0);
-        assertEquals(1, purged);
-        assertEquals(1, review.countPending(userId), "待复习记录不应被清理");
     }
 
     @Test
@@ -538,9 +413,143 @@ class DbIntegrationTest {
     // ==================== 用户与唯一约束 ====================
 
     @Test
+    void registrationShouldPersistGoalsAcrossDatabaseReopenAndLogin() {
+        UserService service = UserService.getInstance();
+        User registered = service.register("goal_user", "test1234", "  目标大学  ", "  计算机技术  ", 2027);
+        assertEquals("目标大学", registered.getTargetSchool());
+        assertEquals("计算机技术", registered.getTargetMajor());
+        assertEquals(Integer.valueOf(2027), registered.getExamYear());
+        assertNull(registered.getExamDate());
+        assertEquals(4, SubjectDao.getInstance().findByUserId(registered.getUserId()).size());
+
+        service.logout();
+        DbUtil.resetInstanceForTest();
+        DbUtil.getInstance().initDatabase();
+        User loaded = service.login("goal_user", "test1234");
+        assertEquals("目标大学", loaded.getTargetSchool());
+        assertEquals("计算机技术", loaded.getTargetMajor());
+        assertEquals(Integer.valueOf(2027), loaded.getExamYear());
+        assertNull(loaded.getExamDate());
+    }
+
+    @Test
+    void registrationShouldAllowSkippingGoals() {
+        User registered = UserService.getInstance().register("skip_goals", "test1234");
+        User loaded = UserDao.getInstance().findById(registered.getUserId());
+        assertNull(loaded.getTargetSchool());
+        assertNull(loaded.getTargetMajor());
+        assertNull(loaded.getExamYear());
+        assertNull(loaded.getExamDate());
+    }
+
+    @Test
+    void invalidRegistrationYearShouldNotCreateAccountOrChangeLogin() {
+        UserService service = UserService.getInstance();
+        service.login("tester", "test1234");
+        for (int year : new int[]{-1, 0, 999, 10000}) {
+            assertThrows(BusinessException.class,
+                    () -> service.register("invalid_year", "test1234", "学校", "专业", year));
+            assertNull(UserDao.getInstance().findByUsername("invalid_year"));
+            assertEquals(userId, service.getCurrentUser().getUserId());
+        }
+    }
+
+    @Test
+    void profileShouldUpdatePreserveAndClearExamYear() {
+        UserService service = UserService.getInstance();
+        User user = service.register("edit_goals", "test1234", "学校", "专业", 2027);
+        service.updateProfile("新昵称", "新学校", "新专业", 2028, "2027-12-25");
+        User loaded = UserDao.getInstance().findById(user.getUserId());
+        assertEquals(Integer.valueOf(2028), loaded.getExamYear());
+        assertEquals("新学校", loaded.getTargetSchool());
+        assertEquals("新专业", loaded.getTargetMajor());
+        assertEquals("2027-12-25", loaded.getExamDate());
+
+        service.updateProfile("新昵称", "新学校", "新专业", "2027-12-26");
+        assertEquals(Integer.valueOf(2028), UserDao.getInstance().findById(user.getUserId()).getExamYear());
+        service.updateProfile("新昵称", "新学校", "新专业", null, "2027-12-26");
+        assertNull(UserDao.getInstance().findById(user.getUserId()).getExamYear());
+    }
+
+    @Test
+    void invalidProfileYearShouldLeaveMemoryAndDatabaseUntouched() {
+        UserService service = UserService.getInstance();
+        User user = service.register("keep_goals", "test1234", "原学校", "原专业", 2027);
+        assertThrows(BusinessException.class,
+                () -> service.updateProfile("新昵称", "新学校", "新专业", 999, "2027-12-25"));
+        assertEquals("keep_goals", user.getNickname());
+        assertEquals("原学校", user.getTargetSchool());
+        assertEquals("原专业", user.getTargetMajor());
+        assertEquals(Integer.valueOf(2027), user.getExamYear());
+        assertNull(user.getExamDate());
+        User loaded = UserDao.getInstance().findById(user.getUserId());
+        assertEquals("原学校", loaded.getTargetSchool());
+        assertEquals(Integer.valueOf(2027), loaded.getExamYear());
+        assertNull(loaded.getExamDate());
+    }
+
+    @Test
+    void versionTwoDatabaseShouldUpgradeWithoutLosingExistingData() {
+        DbUtil database = DbUtil.getInstance();
+        database.executeInTransaction(conn -> {
+            try (var statement = conn.createStatement()) {
+                statement.execute("ALTER TABLE users DROP COLUMN exam_year");
+                statement.execute("PRAGMA user_version = 2");
+            }
+            return null;
+        });
+        DbUtil.resetInstanceForTest();
+        DbUtil.getInstance().initDatabase();
+
+        User existing = UserDao.getInstance().findById(userId);
+        assertEquals("tester", existing.getUsername());
+        assertNull(existing.getExamYear());
+        assertNotNull(SubjectDao.getInstance().findById(subjectId));
+        assertNotNull(QuestionDao.getInstance().findById(questionId));
+        assertEquals(userId, UserService.getInstance().login("tester", "test1234").getUserId());
+        assertDoesNotThrow(() -> DbUtil.getInstance().initDatabase());
+    }
+
+    @Test
     void duplicateUsernameShouldThrowDuplicateException() {
         User dup = new User("tester", PasswordUtil.hashPassword("another12"), "重复者");
         assertThrows(exception.DuplicateException.class, () -> UserDao.getInstance().insert(dup));
+    }
+
+    @Test
+    void deletingCurrentAccountShouldRequirePasswordAndKeepOtherAccounts() {
+        UserDao users = UserDao.getInstance();
+        UserService service = UserService.getInstance();
+        int otherUserId = users.insert(new User("another", PasswordUtil.hashPassword("other1234"), "另一位用户"));
+        int otherSubjectId = SubjectDao.getInstance().insert(new Subject(otherUserId, "英语", "", 100));
+        AnswerRecordDao records = AnswerRecordDao.getInstance();
+        records.insert(new AnswerRecord(userId, questionId, "B", true, 500));
+        DailyPlanDao plans = DailyPlanDao.getInstance();
+        LocalDate today = LocalDate.now();
+        plans.insert(new DailyPlan(userId, today, 5));
+
+        service.login("tester", "test1234");
+        try {
+            assertThrows(BusinessException.class, () -> service.deleteCurrentAccount("wrong1234"));
+            assertEquals(userId, service.getCurrentUser().getUserId());
+            assertNotNull(users.findById(userId));
+            assertEquals(1, records.countByUser(userId));
+            assertEquals(1, plans.findByDate(userId, today).size());
+
+            service.deleteCurrentAccount("test1234");
+
+            assertFalse(service.isLoggedIn());
+            assertThrows(BusinessException.class, () -> service.login("tester", "test1234"));
+            assertNull(users.findById(userId));
+            assertNull(SubjectDao.getInstance().findById(subjectId));
+            assertNull(QuestionDao.getInstance().findById(questionId));
+            assertEquals(0, records.countByUser(userId));
+            assertTrue(plans.findByDate(userId, today).isEmpty());
+            assertEquals(otherUserId, service.login("another", "other1234").getUserId());
+            assertNotNull(SubjectDao.getInstance().findById(otherSubjectId));
+        } finally {
+            service.logout();
+        }
     }
 
     @Test
@@ -551,6 +560,104 @@ class DbIntegrationTest {
         AnswerRecordDao.getInstance().insert(new AnswerRecord(userId, questionId, "B", true, 500));
         AnswerRecord record = AnswerRecordDao.getInstance().findByUserId(userId).get(0);
         assertNotNull(record.getAnsweredAt());
+    }
+
+    @Test
+    void unansweredPracticeShouldExcludeOwnAttemptsAndKeepOtherAccountsSeparate() {
+        QuestionDao questions = QuestionDao.getInstance();
+        AnswerRecordDao records = AnswerRecordDao.getInstance();
+        int answeredId = questions.insert(new ChoiceQuestion(subjectId, 2, "已经答对的题", "a", "b", "c", "d", "A"));
+        int newId = questions.insert(new ChoiceQuestion(subjectId, 2, "未做题", "a", "b", "c", "d", "A"));
+        int anotherSubject = SubjectDao.getInstance().insert(new Subject(userId, "英语", "", 100));
+        questions.insert(new ChoiceQuestion(anotherSubject, 2, "其他科目的题", "a", "b", "c", "d", "A"));
+        int otherUser = UserDao.getInstance().insert(new User("other", PasswordUtil.hashPassword("other123"), "其他用户"));
+        int otherSubject = SubjectDao.getInstance().insert(new Subject(otherUser, "数学", "", 150));
+        questions.insert(new ChoiceQuestion(otherSubject, 2, "他人的题", "a", "b", "c", "d", "A"));
+        records.insert(new AnswerRecord(userId, questionId, "A", false, 100));
+        records.insert(new AnswerRecord(userId, answeredId, "A", true, 100));
+        records.insert(new AnswerRecord(otherUser, newId, "A", true, 100));
+
+        assertEquals(List.of(newId), questions.findUnanswered(userId, subjectId, 10).stream()
+                .map(Question::getQuestionId).toList());
+        assertTrue(questions.findUnanswered(userId, otherSubject, 10).isEmpty());
+        records.insert(new AnswerRecord(userId, newId, "A", true, 100));
+        assertTrue(questions.findUnanswered(userId, subjectId, 10).isEmpty());
+    }
+
+    @Test
+    void unansweredPracticeShouldRespectRequestedCount() {
+        QuestionDao questions = QuestionDao.getInstance();
+        questions.insert(new ChoiceQuestion(subjectId, 2, "第二题", "a", "b", "c", "d", "A"));
+        questions.insert(new ChoiceQuestion(subjectId, 2, "第三题", "a", "b", "c", "d", "A"));
+        var selected = questions.findUnanswered(userId, subjectId, 2);
+        assertEquals(2, selected.size());
+        assertEquals(2, selected.stream().map(Question::getQuestionId).distinct().count());
+        assertTrue(questions.findUnanswered(userId, subjectId, 0).isEmpty());
+    }
+
+    @Test
+    void recentAnswersShouldBeNewestFirstLimitedAndScopedToUser() {
+        AnswerRecordDao records = AnswerRecordDao.getInstance();
+        int first = records.insert(new AnswerRecord(userId, questionId, "A", false, 10));
+        int second = records.insert(new AnswerRecord(userId, questionId, "B", true, 20));
+        int third = records.insert(new AnswerRecord(userId, questionId, "C", false, 30));
+        int otherUser = UserDao.getInstance().insert(new User("other", PasswordUtil.hashPassword("other123"), "其他用户"));
+        records.insert(new AnswerRecord(otherUser, questionId, "D", false, 40));
+        DbUtil.getInstance().executeInTransaction(conn -> {
+            try (var st = conn.createStatement()) {
+                st.executeUpdate("UPDATE answer_records SET answered_at = '2026-01-01 12:00:00'");
+            }
+            return null;
+        });
+
+        assertEquals(List.of(third, second), records.findRecent(userId, 2).stream()
+                .map(AnswerRecord::getRecordId).toList());
+        assertEquals(List.of(third, second, first), records.findRecent(userId, 20).stream()
+                .map(AnswerRecord::getRecordId).toList());
+        assertTrue(records.findRecent(userId, 0).isEmpty());
+    }
+
+    @Test
+    void examDateShouldPersistAndHandleFutureTodayPastAndClear() {
+        UserService service = UserService.getInstance();
+        service.login("tester", "test1234");
+        LocalDate today = LocalDate.now();
+        service.setExamDate(today.plusDays(30).toString());
+        assertTrue(service.getExamCountdown().contains("还有 30 天"));
+        assertEquals(today.plusDays(30).toString(), UserDao.getInstance().findById(userId).getExamDate());
+        service.logout();
+        service.login("tester", "test1234");
+        assertTrue(service.getExamCountdown().contains("还有 30 天"));
+        service.setExamDate(today.toString());
+        assertTrue(service.getExamCountdown().startsWith("今天是设置的考试日期"));
+        service.setExamDate(today.minusDays(2).toString());
+        assertTrue(service.getExamCountdown().contains("已过去 2 天"));
+        service.setExamDate(null);
+        assertNull(UserDao.getInstance().findById(userId).getExamDate());
+        assertTrue(service.getExamCountdown().startsWith("还没设置考试日期"));
+    }
+
+    @Test
+    void invalidExamDateShouldLeaveSavedDateAndProfileUntouched() {
+        UserService service = UserService.getInstance();
+        service.login("tester", "test1234");
+        service.setExamDate("2030-12-25");
+        assertThrows(BusinessException.class, () -> service.setExamDate("2030-02-30"));
+        assertThrows(BusinessException.class,
+                () -> service.updateProfile("新昵称", "新学校", "新专业", "日期错误"));
+        assertEquals("2030-12-25", service.getCurrentUser().getExamDate());
+        assertEquals("测试员", service.getCurrentUser().getNickname());
+        assertEquals("2030-12-25", UserDao.getInstance().findById(userId).getExamDate());
+    }
+
+    @Test
+    void legacyInvalidExamDateShouldDisplayHelpfulMessageAndBeRepairable() {
+        UserDao.getInstance().updateExamDate(userId, "之前填错的日期");
+        UserService service = UserService.getInstance();
+        service.login("tester", "test1234");
+        assertTrue(service.getExamCountdown().contains("重新设置"));
+        service.setExamDate("2030-12-25");
+        assertFalse(service.getExamCountdown().contains("重新设置"));
     }
 
     // ==================== 辅助 ====================

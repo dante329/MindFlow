@@ -88,6 +88,20 @@ public class QuestionDao extends BaseDao<Question> {
         return queryList(sql, ROW_MAPPER, subjectId, limit);
     }
 
+    public List<Question> findUnanswered(int userId, int subjectId, int limit) {
+        String sql = """
+                SELECT q.* FROM questions q
+                JOIN subjects s ON s.subject_id = q.subject_id
+                WHERE s.user_id = ? AND q.subject_id = ?
+                  AND NOT EXISTS (
+                    SELECT 1 FROM answer_records ar
+                    WHERE ar.user_id = ? AND ar.question_id = q.question_id
+                  )
+                ORDER BY RANDOM() LIMIT ?
+                """;
+        return queryList(sql, ROW_MAPPER, userId, subjectId, userId, limit);
+    }
+
     /**
      * 按难度随机抽题
      */
