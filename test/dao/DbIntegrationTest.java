@@ -20,6 +20,9 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -55,7 +58,7 @@ class DbIntegrationTest {
         DbUtil.getInstance().initDatabase();
 
         // 准备基础数据：用户 → 科目 → 题目
-        User user = new User("tester", PasswordUtil.hashPassword("test1234"), "测试员");
+        User user = new User("tester", PasswordUtil.hashPassword("test1234"));
         userId = UserDao.getInstance().insert(user);
 
         Subject subject = new Subject(userId, "政治", "测试科目", 100);
@@ -454,16 +457,16 @@ class DbIntegrationTest {
     void profileShouldUpdatePreserveAndClearExamYear() {
         UserService service = UserService.getInstance();
         User user = service.register("edit_goals", "test1234", "学校", "专业", 2027);
-        service.updateProfile("新昵称", "新学校", "新专业", 2028, "2027-12-25");
+        service.updateProfile("新学校", "新专业", 2028, "2027-12-25");
         User loaded = UserDao.getInstance().findById(user.getUserId());
         assertEquals(Integer.valueOf(2028), loaded.getExamYear());
         assertEquals("新学校", loaded.getTargetSchool());
         assertEquals("新专业", loaded.getTargetMajor());
         assertEquals("2027-12-25", loaded.getExamDate());
 
-        service.updateProfile("新昵称", "新学校", "新专业", "2027-12-26");
+        service.updateProfile("新学校", "新专业", "2027-12-26");
         assertEquals(Integer.valueOf(2028), UserDao.getInstance().findById(user.getUserId()).getExamYear());
-        service.updateProfile("新昵称", "新学校", "新专业", null, "2027-12-26");
+        service.updateProfile("新学校", "新专业", null, "2027-12-26");
         assertNull(UserDao.getInstance().findById(user.getUserId()).getExamYear());
     }
 
@@ -472,8 +475,8 @@ class DbIntegrationTest {
         UserService service = UserService.getInstance();
         User user = service.register("keep_goals", "test1234", "原学校", "原专业", 2027);
         assertThrows(BusinessException.class,
-                () -> service.updateProfile("新昵称", "新学校", "新专业", 999, "2027-12-25"));
-        assertEquals("keep_goals", user.getNickname());
+                () -> service.updateProfile("新学校", "新专业", 999, "2027-12-25"));
+        assertEquals("keep_goals", user.getUsername());
         assertEquals("原学校", user.getTargetSchool());
         assertEquals("原专业", user.getTargetMajor());
         assertEquals(Integer.valueOf(2027), user.getExamYear());
@@ -508,7 +511,7 @@ class DbIntegrationTest {
 
     @Test
     void duplicateUsernameShouldThrowDuplicateException() {
-        User dup = new User("tester", PasswordUtil.hashPassword("another12"), "重复者");
+        User dup = new User("tester", PasswordUtil.hashPassword("another12"));
         assertThrows(exception.DuplicateException.class, () -> UserDao.getInstance().insert(dup));
     }
 
@@ -516,7 +519,7 @@ class DbIntegrationTest {
     void deletingCurrentAccountShouldRequirePasswordAndKeepOtherAccounts() {
         UserDao users = UserDao.getInstance();
         UserService service = UserService.getInstance();
-        int otherUserId = users.insert(new User("another", PasswordUtil.hashPassword("other1234"), "另一位用户"));
+        int otherUserId = users.insert(new User("another", PasswordUtil.hashPassword("other1234")));
         int otherSubjectId = SubjectDao.getInstance().insert(new Subject(otherUserId, "英语", "", 100));
         AnswerRecordDao records = AnswerRecordDao.getInstance();
         records.insert(new AnswerRecord(userId, questionId, "B", true, 500));
@@ -566,7 +569,7 @@ class DbIntegrationTest {
         int newId = questions.insert(new ChoiceQuestion(subjectId, 2, "未做题", "a", "b", "c", "d", "A"));
         int anotherSubject = SubjectDao.getInstance().insert(new Subject(userId, "英语", "", 100));
         questions.insert(new ChoiceQuestion(anotherSubject, 2, "其他科目的题", "a", "b", "c", "d", "A"));
-        int otherUser = UserDao.getInstance().insert(new User("other", PasswordUtil.hashPassword("other123"), "其他用户"));
+        int otherUser = UserDao.getInstance().insert(new User("other", PasswordUtil.hashPassword("other123")));
         int otherSubject = SubjectDao.getInstance().insert(new Subject(otherUser, "数学", "", 150));
         questions.insert(new ChoiceQuestion(otherSubject, 2, "他人的题", "a", "b", "c", "d", "A"));
         records.insert(new AnswerRecord(userId, questionId, "A", false, 100));
@@ -597,7 +600,7 @@ class DbIntegrationTest {
         int first = records.insert(new AnswerRecord(userId, questionId, "A", false, 10));
         int second = records.insert(new AnswerRecord(userId, questionId, "B", true, 20));
         int third = records.insert(new AnswerRecord(userId, questionId, "C", false, 30));
-        int otherUser = UserDao.getInstance().insert(new User("other", PasswordUtil.hashPassword("other123"), "其他用户"));
+        int otherUser = UserDao.getInstance().insert(new User("other", PasswordUtil.hashPassword("other123")));
         records.insert(new AnswerRecord(otherUser, questionId, "D", false, 40));
         DbUtil.getInstance().executeInTransaction(conn -> {
             try (var st = conn.createStatement()) {
@@ -640,9 +643,9 @@ class DbIntegrationTest {
         service.setExamDate("2030-12-25");
         assertThrows(BusinessException.class, () -> service.setExamDate("2030-02-30"));
         assertThrows(BusinessException.class,
-                () -> service.updateProfile("新昵称", "新学校", "新专业", "日期错误"));
+                () -> service.updateProfile("新学校", "新专业", "日期错误"));
         assertEquals("2030-12-25", service.getCurrentUser().getExamDate());
-        assertEquals("测试员", service.getCurrentUser().getNickname());
+        assertEquals("tester", service.getCurrentUser().getUsername());
         assertEquals("2030-12-25", UserDao.getInstance().findById(userId).getExamDate());
     }
 

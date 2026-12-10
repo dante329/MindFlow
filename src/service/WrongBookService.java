@@ -57,10 +57,11 @@ public class WrongBookService {
             ConsoleUtil.printHeader("错题详情");
             QuestionService.getInstance().showQuestionDetails(questions.get(wrong.getQuestionId()));
             if (wrong.getMasteryLevel() < 3) {
-                if (ConsoleUtil.selectFromMenuWithBack(0, "标记已掌握") == 1) {
-                    wrongQuestionDao.markResolved(userId, wrong.getQuestionId());
-                    ConsoleUtil.printSuccess("已标记为掌握，重做错题时会跳过这道题。");
+                if (ConsoleUtil.selectFromMenuWithBack(0, "标记已掌握") == 0) {
+                    return;
                 }
+                wrongQuestionDao.markResolved(userId, wrong.getQuestionId());
+                ConsoleUtil.printSuccess("已标记为掌握，重做错题时会跳过这道题。");
             } else {
                 ConsoleUtil.printInfo("这道题已掌握，答错后会重新加入待重做列表。");
                 ConsoleUtil.pause();

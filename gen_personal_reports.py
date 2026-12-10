@@ -172,7 +172,7 @@ TEST_CLASS_TABLE = [
     ["TimestampUtilTest", "10", "多格式时间解析回退"],
     ["ChoiceGradingTest", "7", "选择题判分与大小写容错"],
     ["QuestionTest", "6", "实体封装与难度钳制"],
-    ["MainNavigationTest", "6", "真子进程驱动 CLI：0 退出/子菜单返回/空输入重提示/昵称展示/EOF 优雅退出"],
+    ["MainNavigationTest", "6", "真子进程驱动 CLI：0 退出/子菜单返回/空输入重提示/用户名展示/EOF 优雅退出"],
     ["GradingStrategyFactoryTest", "4", "策略分发与未知题型"],
     ["PasswordDialogTest", "2", "密码弹框自动聚焦、取消不结束进程（无图形界面时跳过）"],
 ]
@@ -182,7 +182,7 @@ TEST_CLASS_TABLE = [
 RESULTS = {
     "何冠宇": [("4.1 自动化测试执行结果", "/tmp/mfdemo", "test_output.txt", None, None)],
     "杨雨鸿": [("4.1 注册功能运行结果", "/tmp/mfdemo", "run1_register.txt", None, 60),
-             ("4.2 登录与账号管理运行结果", "/tmp/mfdemo", "run4_manage.txt", "昵称：demouser", 45)],
+             ("4.2 登录与账号管理运行结果", "/tmp/mfdemo", "run4_manage.txt", "用户名：demouser", 45)],
     "张艾嘉": [("4.1 答题练习运行结果", "/tmp/mfdemo", "run2_quiz.txt", None, 90),
              ("4.2 题库搜索运行结果", "/tmp/mfdemo", "run4_manage.txt", "找到", 20)],
     "李冰鑫": [("4.1 错题本运行结果", "/tmp/mfdemo", "run2_quiz.txt", "错题", 60),

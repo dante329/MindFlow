@@ -19,7 +19,7 @@ public class FillBlankQuestion extends Question {
 
     @Override
     public String formatDisplay() {
-        return super.formatDisplay() + "\n  请填写空白处的答案（多个空用分号 ; 分隔）";
+        return super.formatDisplay() + "\n  请填写空白处的答案（多个空用分号 ; 分隔，同一空有多个可选答案时任选一个）";
     }
 
     /**

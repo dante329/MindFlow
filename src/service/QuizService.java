@@ -78,6 +78,7 @@ public class QuizService {
         ConsoleUtil.printHeader(title);
         ConsoleUtil.printInfo("直接回车可以结束本轮。");
         ConsoleUtil.printInfo("选择题填 A/B/C/D，判断题填 T/F，多个填空用分号隔开。");
+        ConsoleUtil.printInfo("同一空有多个可选答案时，填其中任意一个即可；多个空仍需分别填写。");
         long started = System.currentTimeMillis();
         int sessionId = sessions.insert(new StudySession(userId, subjectId));
         int answered = 0;

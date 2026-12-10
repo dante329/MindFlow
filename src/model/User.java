@@ -10,7 +10,6 @@ public class User {
     private int userId;
     private String username;
     private String password;
-    private String nickname;
     private String targetSchool;
     private String targetMajor;
     private Integer examYear;
@@ -21,10 +20,9 @@ public class User {
     public User() {
     }
 
-    public User(String username, String password, String nickname) {
+    public User(String username, String password) {
         this.username = username;
         this.password = password;
-        this.nickname = nickname;
     }
 
     // ==================== Getters & Setters ====================
@@ -51,14 +49,6 @@ public class User {
 
     public void setPassword(String password) {
         this.password = password;
-    }
-
-    public String getNickname() {
-        return nickname;
-    }
-
-    public void setNickname(String nickname) {
-        this.nickname = nickname;
     }
 
     public String getTargetSchool() {
@@ -114,7 +104,6 @@ public class User {
         return "User{" +
                 "userId=" + userId +
                 ", username='" + username + '\'' +
-                ", nickname='" + nickname + '\'' +
                 ", targetSchool='" + targetSchool + '\'' +
                 ", targetMajor='" + targetMajor + '\'' +
                 ", examYear=" + examYear +

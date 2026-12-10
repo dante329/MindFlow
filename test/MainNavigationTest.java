@@ -20,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * <ul>
  *   <li>认证菜单与主菜单的 {@code [0]} 是<b>退出程序</b>，走 main() 的 finally 幂等 shutdown()；</li>
  *   <li>子菜单的 {@code [0]} 是<b>返回上一级</b>，进程继续运行；</li>
- *   <li>空输入在没有默认值的菜单里会提示「请输入数字。」并重新等待，不崩溃、不退出。</li>
+ *   <li>空输入在没有默认值的菜单里会提示「请输入数字。」并重新等待，不崩溃、不退出；</li>
+ *   <li>账号统一用用户名展示，不再维护独立昵称（与组员 V2.0 口径一致）。</li>
  * </ul>
  *
  * <p>素材来源：吸收组员 V2.0 包中的 MainNavigationTest 子进程驱动骨架，
@@ -82,19 +83,20 @@ class MainNavigationTest {
     }
 
     @Test
-    void profileEditingShouldUpdateGoalsAndShowNickname() throws Exception {
+    void profileEditingShouldUpdateGoalsWithoutNickname() throws Exception {
         try (AppProcess app = new AppProcess(true)) {
             app.awaitPrompts(1);
-            // 更多 → 账号管理 → 修改个人信息：昵称/院校/专业/考试年份/考试日期
-            app.send("5\n3\n1\n新昵称\n目标大学\n计算机技术\n2028\n2027-12-25\n");
+            // 更多 → 账号管理 → 修改个人信息：院校/专业/考试年份/考试日期（不再问昵称）
+            app.send("5\n3\n1\n目标大学\n计算机技术\n2028\n2027-12-25\n");
             app.awaitPrompts(4);
             assertTrue(app.output().contains("个人信息已更新"), app.output());
-            assertTrue(app.output().contains("昵称：menu_display_name"), app.output());
+            assertFalse(app.output().contains("昵称"), app.output());
             assertTrue(app.process.isAlive(), app.output());
             app.send("0\n");
             app.finish();
-            // 主菜单用昵称问候，而不是用户名
-            assertTrue(app.output().contains("新昵称，今天已做"), app.output());
+            // 账号统一用用户名展示，旧库里不同的 nickname 不再影响界面
+            assertTrue(app.output().contains("menu_user，今天已做"), app.output());
+            assertFalse(app.output().contains("menu_display_name"), app.output());
         }
     }
 
@@ -201,7 +203,7 @@ class MainNavigationTest {
                 int questionId = dao.QuestionDao.getInstance().insert(new model.ChoiceQuestion(
                         subject.getSubjectId(), 1, "测试题目", "甲", "乙", "丙", "丁", "A"));
                 dao.WrongQuestionDao.getInstance().addOrUpdate(user.getUserId(), questionId);
-                // 让昵称与用户名不同，验证主菜单问候与账号管理都用昵称
+                // 让旧库里的 nickname 与用户名不同，验证界面一律用用户名、不受旧昵称影响
                 database.runInTransaction(connection -> {
                     try (var statement = connection.createStatement()) {
                         statement.executeUpdate("UPDATE users SET nickname = 'menu_display_name'");

@@ -94,7 +94,7 @@ public class Main {
         User user = USERS.getCurrentUser();
         int done = AnswerRecordDao.getInstance().countToday(user.getUserId());
         ConsoleUtil.printHeader("主菜单");
-        System.out.printf("%s，今天已做 %d 题。%n", user.getNickname(), done);
+        System.out.printf("%s，今天已做 %d 题。%n", user.getUsername(), done);
         if (user.getExamDate() != null && !user.getExamDate().isBlank()) {
             System.out.println(USERS.getExamCountdown());
         }
@@ -246,14 +246,12 @@ public class Main {
         User user = USERS.getCurrentUser();
         ConsoleUtil.printHeader("账号管理");
         System.out.println("用户名：" + user.getUsername());
-        System.out.println("昵称：" + user.getNickname());
         System.out.println("目标院校：" + displayValue(user.getTargetSchool()));
         System.out.println("目标专业：" + displayValue(user.getTargetMajor()));
         System.out.println("考试年份：" + (user.getExamYear() == null ? "未填写" : user.getExamYear()));
         System.out.println("考试日期：" + displayValue(user.getExamDate()));
         switch (ConsoleUtil.selectFromMenuWithBack("修改个人信息", "修改密码", "删除账号")) {
             case 1 -> USERS.updateProfile(
-                    keepIfBlank(ConsoleUtil.readLine("新昵称（直接回车保留）"), user.getNickname()),
                     keepIfBlank(ConsoleUtil.readLine("目标院校（直接回车保留）"), user.getTargetSchool()),
                     keepIfBlank(ConsoleUtil.readLine("目标专业（直接回车保留）"), user.getTargetMajor()),
                     readExamYear(user.getExamYear()),

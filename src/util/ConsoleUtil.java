@@ -109,7 +109,10 @@ public final class ConsoleUtil {
     }
 
     public static int selectFromMenuWithBack(String... options) {
-        return selectFromMenu("返回", options);
+        // 子菜单直接回车即返回上一级（与组员 V2.0 的便捷操作一致）。
+        // 标签仍用「返回」而不是「返回主菜单」：本项目子菜单 0 只回上一级，
+        // 顶层认证/主菜单的 0 是退出程序，写成「返回主菜单」会与实际行为不符。
+        return selectFromMenuWithBack(0, options);
     }
 
     public static int selectFromMenuWithBack(int defaultChoice, String... options) {
