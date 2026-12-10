@@ -24,9 +24,6 @@ public class UserService {
     /** 用户名规则：2~32 位，字母/数字/下划线/中划线/中文，不允许空格与控制字符 */
     private static final Pattern USERNAME_PATTERN = Pattern.compile("^[\\w\\u4e00-\\u9fa5-]{2,32}$");
 
-    /** 昵称最大长度 */
-    private static final int MAX_NICKNAME_LENGTH = 32;
-
     /** 文本字段最大长度（防止超长输入写库） */
     private static final int MAX_TEXT_LENGTH = 64;
 
@@ -55,7 +52,7 @@ public class UserService {
             throw new DuplicateException("用户", "用户名", cleanUsername);
         }
 
-        User user = new User(cleanUsername, PasswordUtil.hashPassword(password), cleanUsername);
+        User user = new User(cleanUsername, PasswordUtil.hashPassword(password));
         user.setTargetSchool(truncate(targetSchool));
         user.setTargetMajor(truncate(targetMajor));
         user.setExamYear(cleanExamYear);
@@ -93,7 +90,7 @@ public class UserService {
     public void logout() {
         User user = this.currentUser;
         if (user != null) {
-            ConsoleUtil.printInfo(user.getNickname() + " 已退出登录");
+            ConsoleUtil.printInfo(user.getUsername() + " 已退出登录");
         }
         this.currentUser = null;
     }
@@ -143,18 +140,15 @@ public class UserService {
     /**
      * 更新个人信息
      */
-    public void updateProfile(String nickname, String targetSchool, String targetMajor, String examDate) {
-        updateProfile(nickname, targetSchool, targetMajor, getCurrentUser().getExamYear(), examDate);
+    public void updateProfile(String targetSchool, String targetMajor, String examDate) {
+        updateProfile(targetSchool, targetMajor, getCurrentUser().getExamYear(), examDate);
     }
 
-    public void updateProfile(String nickname, String targetSchool, String targetMajor,
+    public void updateProfile(String targetSchool, String targetMajor,
                               Integer examYear, String examDate) {
         User user = getCurrentUser();
         String cleanExamDate = normalizeExamDate(examDate);
         Integer cleanExamYear = normalizeExamYear(examYear);
-        if (nickname != null && !nickname.isBlank()) {
-            user.setNickname(validateNickname(nickname));
-        }
         user.setTargetSchool(truncate(targetSchool));
         user.setTargetMajor(truncate(targetMajor));
         user.setExamYear(cleanExamYear);
@@ -215,17 +209,6 @@ public class UserService {
         String name = username == null ? "" : username.trim();
         if (!USERNAME_PATTERN.matcher(name).matches()) {
             throw new BusinessException("用户名需为 2-32 位字母、数字、下划线、中划线或中文，且不含空格");
-        }
-        return name;
-    }
-
-    private String validateNickname(String nickname) {
-        String name = nickname == null ? "" : nickname.trim();
-        if (name.isEmpty()) {
-            throw new BusinessException("昵称不能为空");
-        }
-        if (name.length() > MAX_NICKNAME_LENGTH) {
-            throw new BusinessException("昵称最多 " + MAX_NICKNAME_LENGTH + " 个字符");
         }
         return name;
     }

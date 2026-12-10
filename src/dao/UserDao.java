@@ -59,7 +59,8 @@ public class UserDao extends BaseDao<User> {
             return insertAndReturnKey(sql,
                     user.getUsername(),
                     user.getPassword(),
-                    user.getNickname(),
+                    // 兼容旧数据库的必填列，统一保存用户名，不再维护独立昵称。
+                    user.getUsername(),
                     user.getTargetSchool(),
                     user.getTargetMajor(),
                     user.getExamYear(),
@@ -76,9 +77,8 @@ public class UserDao extends BaseDao<User> {
      * 更新用户信息
      */
     public int update(User user) {
-        String sql = "UPDATE users SET nickname = ?, target_school = ?, target_major = ?, exam_year = ?, exam_date = ?, updated_at = datetime('now', 'localtime') WHERE user_id = ?";
+        String sql = "UPDATE users SET target_school = ?, target_major = ?, exam_year = ?, exam_date = ?, updated_at = datetime('now', 'localtime') WHERE user_id = ?";
         return update(sql,
-                user.getNickname(),
                 user.getTargetSchool(),
                 user.getTargetMajor(),
                 user.getExamYear(),
@@ -130,7 +130,6 @@ public class UserDao extends BaseDao<User> {
         user.setUserId(rs.getInt("user_id"));
         user.setUsername(rs.getString("username"));
         user.setPassword(rs.getString("password"));
-        user.setNickname(rs.getString("nickname"));
         user.setTargetSchool(rs.getString("target_school"));
         user.setTargetMajor(rs.getString("target_major"));
         int examYear = rs.getInt("exam_year");

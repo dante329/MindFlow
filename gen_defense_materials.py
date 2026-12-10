@@ -67,7 +67,7 @@ EXTRA_LAB = {
 # 每人实验结果用的运行日志（/tmp/mfdemo，当前版本真实伪终端录制）
 PERSONAL_RUNS = {
     "何冠宇": [("test_output.txt", "Test run finished", 40)],
-    "杨雨鸿": [("run1_register.txt", None, 60), ("run4_manage.txt", "昵称：demouser", 45)],
+    "杨雨鸿": [("run1_register.txt", None, 60), ("run4_manage.txt", "用户名：demouser", 45)],
     "张艾嘉": [("run2_quiz.txt", None, 90), ("run4_manage.txt", "找到", 20)],
     "李冰鑫": [("run2_quiz.txt", "错题", 50), ("run3_plan.txt", None, 45),
              ("run4_manage.txt", "报告已导出", 12)],
