@@ -80,7 +80,11 @@ public final class ConsoleUtil {
 
     public static String readPassword(String prompt) {
         if (CONSOLE == null) {
-            System.out.println(prompt + "：请在弹出的密码框中输入。");
+            // 无系统控制台（IDEA 运行窗口等）：有图形界面才弹密码框，
+            // 纯无头环境由 PasswordDialog 给出明确提示，这里不要先承诺「会弹框」。
+            if (!java.awt.GraphicsEnvironment.isHeadless()) {
+                System.out.println(prompt + "：请在弹出的密码框中输入。");
+            }
             return PasswordDialog.read(prompt).trim();
         }
         System.out.print(prompt + "：");
