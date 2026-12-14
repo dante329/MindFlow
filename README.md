@@ -176,7 +176,6 @@ MindFlow/
 ├── out/                    # 编译输出（gitignore）
 ├── exports/                # CSV 导出目录（gitignore）
 ├── documents/              # 课程文档（设计/开发/测试/答辩/个人报告）
-├── 答辩材料/                # 答辩讲稿与 PPT
 ├── build.sh                # Mac / Linux 构建脚本
 ├── build.ps1               # Windows 构建脚本
 ├── start.cmd               # Windows 一键启动
@@ -184,7 +183,8 @@ MindFlow/
 └── DOC_FACTS.md            # 文档口径事实清单（内部备忘）
 ```
 
-> 运行与测试只依赖 `src/`、`test/`、`lib/` 和两个构建脚本；`documents/`、`答辩材料/` 是交付产物。
+> 运行与测试只依赖 `src/`、`test/`、`lib/` 和两个构建脚本。`documents/`（课程文档成品）与答辩材料
+> 均为本地交付产物，不入仓库。
 > 课程文档的 Python 生成器（`generate_doc.py` / `gen_*.py` / `draw_structure.py` / `toc_pagemap.json`）
 > 已移出仓库单独归档——它们只用于生成 docx/pptx，与程序运行无关，且依赖本机模板与录屏日志，无法在他人机器直接复跑。
 
@@ -344,6 +344,9 @@ SQLite 本地存储，**9 张表**：`users` / `subjects` / `knowledge_points` /
 
 ## 文档索引
 
+> 以下 docx/pptx 是课程交付成品，**不入仓库**（`.gitignore` 排除 `documents/`），仅列出处方便本地查对。
+> 文档口径以 [`DOC_FACTS.md`](DOC_FACTS.md) 为准。
+
 | 文档 | 位置 |
 |---|---|
 | 系统设计文档 | `documents/G01-MindFlow考研复习系统设计文档.docx` |
@@ -353,7 +356,6 @@ SQLite 本地存储，**9 张表**：`users` / `subjects` / `knowledge_points` /
 | 测试总报告 | `documents/G01-MindFlow考研复习系统测试总报告.docx` |
 | 答辩 PPT | `documents/G01-MindFlow考研复习系统答辩PPT.pptx` |
 | 个人实验报告（5 份） | `documents/2026*.docx` |
-| 答辩讲稿与问答准备 | [`答辩材料/MindFlow_期末答辩材料.md`](答辩材料/MindFlow_期末答辩材料.md) |
 
 ---
 
