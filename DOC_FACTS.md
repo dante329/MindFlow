@@ -3,12 +3,12 @@
 本文件是本轮「课堂演示版精简」后所有文档必须对齐的事实。任何与此冲突的旧表述都要改掉。
 精简前的完整版本已归档在 `/Users/dante/Code/Java/MindFlow-backup-完整版-20261210/`，文档一份都没删。
 
-## 0. 本轮改动总览
+## 0. 本轮改动总览（⚠️ 数字以第 16、17 节为准，本节仅保留历史脉络）
 
-- 代码规模：src 从 7707 行 / 53 文件 → **6386 行 / 49 文件**；test **1544 行 / 10 文件**
-- 测试：**147 个用例，全部通过**（旧文档里的 136 / 127 都是过期数字）
-- schema 版本：**v4**（旧文档写 v2 是错的）
-- 数据库表：**8 张**（旧文档写 9 张是错的）
+- 代码规模：src 从 7707 行 / 53 文件精简后，现与 V2.0 对齐为 **6534 行 / 49 文件**；test **1955 行 / 12 文件**
+- 测试：**总计 146 个用例，默认执行 144 + UI 2，全部通过**（旧文档里的 136 / 127 / 147 都是过期数字）
+- schema 版本：**v3**（第 16 节权威口径；本节旧稿的 v4 已作废）
+- 数据库表：**9 张**（第 16 节权威口径；本节旧稿的 8 张已作废）
 - 平台：**macOS / Linux / Windows 三平台均可运行**，不是只能 Mac
 
 ## 1. 已彻底移除的东西（文档中不得再作为「现有功能」描述）
@@ -135,18 +135,20 @@ PRAGMA：`foreign_keys=ON`、`journal_mode=DELETE`、`synchronous=FULL`、`busy_
 - `src/dao/BaseDao.java` ~~222 行~~ → **242 行**（已照抄 V2.0，见第 16 节）
 - 新增 `src/util/MaskedPassword.java` 123 行、`src/util/PasswordDialog.java` 79 行
 
-## 10. 测试覆盖（147 项）
+## 10. 测试覆盖（总 146 项；⚠️ 明细以第 16 节为准）
 
-- 策略判分：选择/判断/填空，含填空答案中的逗号、冒号、转义引号、`/` 等价答案
+- 策略判分：选择/判断/填空，含填空答案中的逗号、冒号、转义引号、`/`／`／` 等价答案、
+  `(should)` 可选词、全角分号、空白归一化、数学括号不误伤
 - 工厂：题型→实体映射
 - 密码工具：PBKDF2 格式、旧 SHA-256 兼容、透明升级判定、长度策略
 - JSON / 时间戳解析：边界与畸形输入
 - 文件导出：公式注入中和、路径穿越净化、BOM 与 CSV 转义
 - DAO 集成（`@TempDir` 临时库，不污染真实 db）：schema 版本与外键、事务提交/回滚/SAVEPOINT 嵌套、
   错题原子 UPSERT、连续打卡断档、批量查询消除 N+1、LIKE 转义、
-  **`shutdown()` 幂等与自动重连**、**死表清理与迁移到最新版本校验**
-- 已删除的测试：`LoginAttemptGuardTest`（登录限流）、艾宾浩斯七阶段推进相关断言、`shutdown` 锁释放断言
-- 运行方式：`./build.sh test` 或 `.\build.ps1 test`
+  **8 线程 × 5 次并发 UPSERT 原子性**、**`shutdown()` 释放 dbLock 回归**（第 16 节口径）
+- CLI 导航回归（MainNavigationTest，真子进程）与密码弹框行为（PasswordDialogTest，`@Tag("ui")`）
+- 已删除的测试：`LoginAttemptGuardTest`（登录限流）、艾宾浩斯七阶段推进相关断言
+- 运行方式：`./build.sh test`（默认 144）/ `./build.sh test-ui`（UI 2）；Windows 用 `build.ps1` 同名子命令
 
 ## 11. 端到端实测结论（可写进测试报告的验证章节）
 
@@ -218,14 +220,12 @@ WAL 侧车文件、无 README 与文档生成器，且**菜单没有任何退出
    invalid source release 等常见问题），并**改回本版本口径**：密码三环境自适应、
    主菜单 0 退出（不是「只能 Ctrl+C」）、补 macOS/Linux 章节。
 
-吸收后指标：**src 6386 行 / 49 文件；test 12 个类 147 用例全绿**。
-分类明细：DbIntegrationTest 41、FillBlankGradingTest 21、PasswordUtilTest 17、FileExportUtilTest 12、
-JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、ChoiceGradingTest 7、
-MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordDialogTest 2（合计 147）。
+吸收后指标（时为 src 6386 行；第三轮对齐后为 **6534 行 / 49 文件，总 146 用例**，见第 16 节）。
+当时的分类明细中 DbIntegrationTest 41 已在第三轮回退为 40，总数 147 → 146。
 
 **未采纳项（明确记录，避免以后又被合回来）**：V2.0 的 `Main` 主循环（无退出路径）、
-`ConsoleUtil.readPassword`（无条件弹框）、`DbUtil`（521 行含孤儿锁）、`schema.sql`（9 表 v3）、
-删除 nickname、去掉注册即时密码校验、以及其 db/wal/shm。
+`ConsoleUtil.readPassword`（无条件弹框）、去掉注册即时密码校验、以及其 db/wal/shm。
+（原列的 DbUtil/schema/nickname 三项已在第三轮按用户要求照抄 V2.0，不再是「未采纳」，见第 16 节。）
 
 ## 15. 测试套件默认排除 UI 弹窗测试（重要，别再改回去）
 
@@ -234,12 +234,12 @@ MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordD
 
 现行约定：
 - 该类打 `@Tag("ui")`；`build.sh test` 与 `build.ps1 test` 都带 `--exclude-tag ui`
-- 默认套件 **145 个用例**（12 个类中的 11 个），全绿、**零弹窗**
-- 显式 `./build.sh test-ui` / `.uild.ps1 test-ui` 才跑那 2 个 UI 用例，合计 147
+- 默认套件 **144 个用例**（12 个类中的 11 个），全绿、**零弹窗**
+- 显式 `./build.sh test-ui` / `.\build.ps1 test-ui` 才跑那 2 个 UI 用例，合计 146
 - 两个脚本跑测试时都加 `-Dmindflow.ui.quiet=true`：`PasswordDialog` 据此关闭
   `setAlwaysOnTop` / `setAutoRequestFocus` / `toFront` / `requestFocus`，不再抢焦点；
   测试中的「置顶」与「自动聚焦」两条断言在 quiet 模式下相应跳过（非 quiet 下仍严格校验）
-- 文档口径：**总用例 147，默认执行 145，UI 2 个按需执行**。不要写成「147 个默认全跑」
+- 文档口径：**总用例 146，默认执行 144，UI 2 个按需执行**。不要写成「146 个默认全跑」
 
 程序本身在 IDEA 里运行时弹密码框是**预期行为**（无系统控制台，避免明文回显），
 在系统终端里运行则走星号掩码、不弹任何窗口。
@@ -306,3 +306,48 @@ MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordD
 
 src **6534 行 / 49 文件**（以实际 wc -l 为准），test 12 个类。
 61 个 java 文件中 **55 个与 V2.0 逐字一致**。
+
+## 17. 组员最终版 zip（MindFlowV2.0(1)(2).zip）核对结论（2026-12-14）
+
+对 12-10 17:51 微信收到的 `MindFlowV2.0(1)(2).zip`（与 `(1).zip` MD5 相同，为同一份）做了全量核对：
+解压副本编译 + 全部 144 测试通过；与上一包 `MindFlow新版本.zip`（12-10 11:23）逐文件 diff。
+
+### 该 zip 相对上一包的新改动（共 11 个源文件 + 3 个测试 + 启动说明）
+
+1. **菜单导航语义**：认证/主菜单 `[0]` 从「退出」改为「返回」，主循环无正常退出路径（只能 EOF/Stop）；
+   子菜单 0 项标签统一「返回主菜单」（实际只回上一级，标签与行为不符）；
+   错题详情选 0 直接 return；`addQuestionInteractive` 返回 boolean，取消添加跳过收尾暂停。
+2. **昵称移除**：User 删 nickname 属性、构造器两参；UserDao INSERT 用 username 回填 nickname 列
+   （兼容旧库 NOT NULL），UPDATE 不再写该列；UserService 删昵称校验；界面统一显示用户名。schema 未改。
+3. **填空判分增强**：全角 `；／` 分隔符、空白归一化（含全角空格、Locale.ROOT）、
+   `(should) start` 自动展开两种可接受写法（中文括号也认）、答案展示标注「任选一个」。
+4. **密码输入一刀切弹窗**：readPassword 删除终端星号分支，所有环境弹 Swing 框；
+   PasswordDialog 加置顶/居中/双事件抢焦点；MaskedPassword 成死代码；headless 下注册登录全瘫。
+5. **测试 133 → 144**：新增 MainNavigationTest 4 用例（子进程驱动，Fixture 预注册绕开弹窗）、
+   PasswordDialogTest 2 用例；FillBlankGradingTest 补 5 用例；DbIntegrationTest 同步去昵称。
+6. **启动说明 17 → 87 行**：换机迁移、IDEA/JDK 21 配置、依赖检查、UTF-8、常见报错。
+7. 删除 gen_course_docs.py / generate_doc.py 两个文档生成脚本；答辩材料、build 脚本、lib 未变。
+
+### 与本仓库 main 的关系（重要）
+
+排除 CRLF 行尾差异后，该 zip 与 main（c89b297）**只差 4 个源文件 + 2 个测试**，
+且方向是 main 在 zip 之后又演进（本地 12-10 18:58 vs zip 10:46）：
+
+| 分歧点 | zip 最终版 | 本仓库 main |
+|---|---|---|
+| 顶层菜单 0 | 返回，进程只能 Stop | 退出程序，finally 幂等 shutdown |
+| 子菜单 0 标签 | 「返回主菜单」（误标） | 「返回」（与实际一致） |
+| 密码输入 | 一律弹窗 | 终端星号 + IDE 弹窗 + headless 报错三档 |
+| 注册密码校验 | 填完考研信息才报错 | 输完密码即时校验 |
+| 导航/UI 测试断言 | 按 zip 语义 | 按 main 语义重写，UI 测试 @Tag("ui") + quiet 开关 |
+
+**结论：zip 的全部功能增量 main 均已吸收**（六项见第 14 节，数据层照抄见第 16 节），
+无需再从 zip 合并任何代码；zip 的四处退步（无退出路径、一刀切弹窗、误标标签、晚校验）维持不采纳。
+
+### zip 打包卫生问题（留档，转告组员）
+
+- `.git` 带着 78 个未提交改动打包，HEAD 停在 346a7ba；`.idea/misc.xml` 仍指 jbr-17 + JDK_17_PREVIEW
+- `mindflow.db-shm/-wal` 热拷贝残留（WAL 168KB 未 checkpoint），单拷 db 会丢最近数据
+- `out/` 编译产物、空 `src/thread/` 目录、死代码 MaskedPassword.java 一并入包
+- 答辩材料 md 第 41/42/283 行仍写「昵称」，与其代码已不一致
+- 协作方式应改为 GitHub 分支 + PR，不再微信传整包快照
