@@ -21,11 +21,9 @@ import static org.junit.jupiter.api.Assertions.*;
  *   <li>认证菜单与主菜单的 {@code [0]} 是<b>退出程序</b>，走 main() 的 finally 幂等 shutdown()；</li>
  *   <li>子菜单的 {@code [0]} 是<b>返回上一级</b>，进程继续运行；</li>
  *   <li>空输入在没有默认值的菜单里会提示「请输入数字。」并重新等待，不崩溃、不退出；</li>
- *   <li>账号统一用用户名展示，不再维护独立昵称（与组员 V2.0 口径一致）。</li>
+ *   <li>账号统一用用户名展示，不维护独立昵称。</li>
  * </ul>
  *
- * <p>素材来源：吸收组员 V2.0 包中的 MainNavigationTest 子进程驱动骨架，
- * 断言按本版本真实语义重写（原版断言无「0. 退出」、无昵称，与本项目不符）。
  */
 class MainNavigationTest {
     @TempDir
