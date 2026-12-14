@@ -159,9 +159,13 @@ MindFlow/
 ├── build.ps1               # Windows 构建脚本
 ├── start.cmd               # Windows 一键启动
 ├── .gitattributes          # 行尾统一规则
-├── generate_doc.py         # 设计文档生成器
-└── gen_course_docs.py      # 课程配套文档生成器
+├── 启动系统先看他.txt       # 启动 / 换机 / IDEA 配置指引
+└── DOC_FACTS.md            # 文档口径事实清单（内部备忘）
 ```
+
+> 运行与测试只依赖 `src/`、`test/`、`lib/` 和两个构建脚本；`documents/`、`答辩材料/` 是交付产物。
+> 课程文档的 Python 生成器（`generate_doc.py` / `gen_*.py` / `draw_structure.py` / `toc_pagemap.json`）
+> 已移出仓库单独归档——它们只用于生成 docx/pptx，与程序运行无关，且依赖本机模板与录屏日志，无法在他人机器直接复跑。
 
 ### 设计模式
 

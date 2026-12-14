@@ -351,3 +351,29 @@ src **6534 行 / 49 文件**（以实际 wc -l 为准），test 12 个类。
 - `out/` 编译产物、空 `src/thread/` 目录、死代码 MaskedPassword.java 一并入包
 - 答辩材料 md 第 41/42/283 行仍写「昵称」，与其代码已不一致
 - 协作方式应改为 GitHub 分支 + PR，不再微信传整包快照
+
+## 18. 文档生成器移出仓库（2026-12-14）
+
+课程文档的 Python 生成器与配套 json 已从仓库移除，本地归档于 `~/Code/Java/MindFlow-doctools-archive-20261214/`（300KB）。
+
+移出清单（9 + 1）：
+
+| 文件 | 作用 | 移出原因 |
+|---|---|---|
+| `generate_doc.py` | 生成设计文档 docx | 依赖不在仓库的模板 docx 与 toc_pagemap |
+| `gen_course_docs.py` | 四份课程文档公共库 + 生成 | 文档已定稿 |
+| `gen_personal_reports.py` | 5 份个人实验报告 | 同上 |
+| `gen_defense_materials.py` | 答辩材料 md | 依赖 `/tmp/mfdemo` 录屏日志，他人机器无法复跑 |
+| `gen_defense_ppt.py` | 答辩 PPT | 文档已定稿 |
+| `gen_worklog.py` | 某日工作日志 docx | 一次性产物 |
+| `scan_docx_residuals.py` | 扫描 docx 过期口径 | 文档定稿后无用 |
+| `draw_structure.py` | Pillow 画结构图 | 图已产出 |
+| `toc_pagemap.json` | 目录→页码映射 | 仅服务于 generate_doc.py |
+| `提交版/gen_submission.py` | 提交版打包入口 | 依赖上述全部模块，一并移出 |
+
+**运行影响：无。** build.sh / build.ps1 / start.cmd / src / test 对这些文件零引用，已实测 144 用例全绿。
+`提交版/` 与 `documents/` 的 docx/pptx 成品仍保留在本地磁盘，只是继续被 .gitignore 排除、不入库。
+
+需要重新生成文档时：从归档目录拷回、装好 `python-docx` / `python-pptx` / `Pillow`、
+把占位符（成员A~E、2026XXXX000N、指导教师）改回真实信息即可；`generate_doc.py` 的模板路径
+已改为 `MINDFLOW_TEMPLATE` 环境变量。

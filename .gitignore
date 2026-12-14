@@ -42,16 +42,21 @@ mindflow.db-wal
 mindflow.db-shm
 mindflow.db-journal
 
-# 提交版文档（交作业用，不入仓库）；用 /* 而非 / 以便下面重新纳入生成脚本
-提交版/*
-# 生成脚本要入仓库，保证提交版全套可复现
-!提交版/gen_submission.py
+# 提交版文档（交作业用的 docx/pptx 成品，不入仓库）
+提交版/
 
-# 课程文档产物目录（由 gen_course_docs.py / gen_personal_reports.py 等生成，可复现）
+# 课程文档产物目录（设计/开发/测试/答辩/个人报告 docx 成品，不入仓库）
 documents/
 
-# 结构图产物（由 draw_structure.py 生成）
+# 结构图产物
 程序结构图*.png
+
+# 课程文档生成器已移出仓库（单独归档），若本地临时放回也不入库
+gen_*.py
+generate_doc.py
+draw_structure.py
+scan_docx_residuals.py
+toc_pagemap.json
 
 ### Python ###
 __pycache__/
