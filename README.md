@@ -86,14 +86,13 @@ cd MindFlow
 
 ### Windows
 
-**方式一（最简单）：双击 `start.cmd`。**
-
-方式二（PowerShell）：
-
 ```powershell
 cd MindFlow
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 run
 ```
+
+> 首次运行 .ps1 若提示「禁止运行脚本」，用上面的完整写法（自带 `-ExecutionPolicy Bypass`）即可，
+> 或先执行 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`。
 
 `build.ps1` 支持与 `build.sh` 相同的动作：`all`（默认，编译+测试）、`compile`、`test`、`run`、`clean`。
 
@@ -178,7 +177,6 @@ MindFlow/
 ├── documents/              # 课程文档（设计/开发/测试/答辩/个人报告）
 ├── build.sh                # Mac / Linux 构建脚本
 ├── build.ps1               # Windows 构建脚本
-├── start.cmd               # Windows 一键启动
 └── .gitattributes          # 行尾统一规则
 ```
 
@@ -297,11 +295,11 @@ A：`lib/` 缺失或不完整，从仓库恢复其中四个 jar。
 **Q：中文乱码**
 A：两个构建脚本都已强制 UTF-8。若在 IDEA 里直接运行，请按上文加 VM options，并把 IDE 控制台编码设为 UTF-8。
 
-**Q：Windows 上 `start.cmd` 一闪而过**
-A：脚本末尾有 `pause`，正常会停住显示错误。若仍闪退，改用 PowerShell 手动执行 `build.ps1 run` 看完整报错，通常是 JDK 低于 21 或 `JAVA_HOME` 指错。
+**Q：Windows 上跑 `build.ps1` 直接报错退出**
+A：看报错原文，通常是 JDK 低于 21，或 `JAVA_HOME` 指到了 JRE / 别的版本；用 `-JdkHome "C:\path\to\jdk-21"` 显式指定即可。
 
 **Q：Mac 上能不能跑 Windows 那套脚本？**
-A：不需要。Mac/Linux 用 `build.sh`，Windows 用 `build.ps1`/`start.cmd`，两者产物与行为一致，数据库文件互通。
+A：不需要。Mac/Linux 用 `build.sh`，Windows 用 `build.ps1`，两者动作与产物一致，数据库文件互通。
 
 **Q：报 `invalid source release: 21` / `UnsupportedClassVersionError` / 找不到 `jbr-17`**
 A：IDEA 里三处 JDK 要同时统一为 21：Project SDK、Module SDK、Run Configuration 的 JRE。另可在 Compiler → Java Compiler 把 Target bytecode version 设为 21。
