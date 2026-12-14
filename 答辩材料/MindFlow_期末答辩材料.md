@@ -596,7 +596,7 @@ review_reminders（艾宾浩斯定时复习提醒）表仍保留在 schema 中�
 
 **十二、准备答辩材料时可用的代码定位**
 
-项目根目录：本机为 `/Users/dante/Code/Java/MindFlow`（Windows 组员机为 `E:/Project/workbuddyqd/MindFlow`）。下表用项目相对路径，两平台通用。
+项目根目录：以各自克隆/解压的位置为准。下表用项目相对路径，两平台通用。
 
 | 文件 | 可解释的内容 |
 | --- | --- |

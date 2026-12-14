@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """读回五份 docx 全文（含表格），扫描过期口径残留与必须出现的新口径。"""
 import sys
-sys.path.insert(0, '/Users/dante/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/lib/python3.12/site-packages')
+# 需要 python-docx：pip install python-docx
 from docx import Document
 
 FILES = [

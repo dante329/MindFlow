@@ -31,24 +31,24 @@ SUMMARY = """今天是 MindFlow 考研复习系统课程设计的第二轮集中
 （9）第三轮按用户要求「能抄的都抄」：把 DbUtil / BaseDao / schema.sql 与集成测试逐字照抄回组员 V2.0，使 61 个 Java 文件中 55 个与其完全一致；只保留四处确认是 bug 的修复——密码输入三环境自适应（其原版在终端里会明文回显密码且卡住）、无图形界面也能登录、主菜单 0 干净退出（其原版只能 Ctrl+C）、顶层菜单标签与默认值正确。"""
 
 WORK = [
-    ("何冠宇", """1. 主导本轮架构精简决策与代码合并：核对组员包真实改动、按语义拆分 commit（Windows 构建链 / 精简版合入 / 仓库行尾治理 / 文档同步 / 无头提示修正 / 向 V2.0 对齐）并推送远端；
+    ("成员A", """1. 主导本轮架构精简决策与代码合并：核对组员包真实改动、按语义拆分 commit（Windows 构建链 / 精简版合入 / 仓库行尾治理 / 文档同步 / 无头提示修正 / 向 V2.0 对齐）并推送远端；
 2. 负责数据库层口径最终对齐：先做过一版 DbUtil 瘦身实验，后按用户「照抄 V2.0」的要求整体回退为 V2.0 原样——DbUtil 521 行保留全局公平 ReentrantLock 与 getDbLock()、ThreadLocal 事务绑定、双重检查锁单例、49 行引号感知 splitStatements；BaseDao 242 行保留五处 lock/unlock；
 3. 负责 schema 与旧库兼容验证：最终采用 V2.0 的 9 张表 / v3 两级迁移（review_reminders 作为遗留表保留）；实测 4 账号、484 题、2 条答题记录的真实旧库用新代码打开正常，数据全部保留，正常退出后 WAL 侧车文件被清除；
 4. 负责 Main.java 菜单重构核对（473 → 304 行）与注册时密码强度即时校验；
 5. 负责精简前完整版本的归档与可复现性：git 标签 v1.1-complete（commit 346a7ba）+ 物理备份目录，并验证备份可独立编译、136 测试全绿。"""),
-    ("杨雨鸿", """1. 负责用户注册登录模块在精简后的口径对齐：确认 LoginAttemptGuard 登录失败锁定与 AccountLockedException 已移除（本地单机课程作业、无网络暴露面，不作为演示重点），PBKDF2WithHmacSHA256（210000 次迭代、16 字节随机盐）、旧 SHA-256 透明升级、MessageDigest.isEqual 常量时间比较、越权归属校验全部保留；
+    ("成员B", """1. 负责用户注册登录模块在精简后的口径对齐：确认 LoginAttemptGuard 登录失败锁定与 AccountLockedException 已移除（本地单机课程作业、无网络暴露面，不作为演示重点），PBKDF2WithHmacSHA256（210000 次迭代、16 字节随机盐）、旧 SHA-256 透明升级、MessageDigest.isEqual 常量时间比较、越权归属校验全部保留；
 2. 负责密码策略调整落地：长度 6–128 只校验长度，注册时输完密码立即校验并提示，不必等填完考研信息才报错；
 3. 负责考试年份与考试日期口径核实：注册可选填四位 exam_year 并持久化（v3 迁移），考试日期由用户在「每日计划 → 设置考试日期」手输（输入 0 清除），主菜单显示倒计时；确认当前版本已无「按年份自动推算初试日期」逻辑，并据此修正全部文档；
 4. 负责账号管理（改资料 / 改密码 / 删除账号）与外键级联清理的端到端验证。"""),
-    ("张艾嘉", """1. 负责题库管理与答题练习模块在精简后的功能核对：随机刷题 / 只做未做题 / 按题型练习（选择、判断、填空）/ 重做错题四种方式，与 Main.practice() 和 wrongBook() 的真实菜单一致；
+    ("成员C", """1. 负责题库管理与答题练习模块在精简后的功能核对：随机刷题 / 只做未做题 / 按题型练习（选择、判断、填空）/ 重做错题四种方式，与 Main.practice() 和 wrongBook() 的真实菜单一致；
 2. 负责判分策略与工厂的回归确认：GradingStrategy 三实现 + GradingStrategyFactory 分发、QuestionFactory 按题型构造，146 项测试中判分相关用例全绿；
 3. 负责示例题库口径核实：代码内置 121 道（选择 70 + 判断 36 + 填空 15），首次使用自动导入，明确为课程演示用示例题、非官方真题库；
 4. 负责「只做未做题」与题目搜索（LIKE 通配符转义）的用例补充与文档对齐。"""),
-    ("李冰鑫", """1. 负责错题本驱动复习机制的实现说明与验证：答错自动收录（原子 UPSERT 累计错次、掌握度清零）、查看错题详情与解析、标记已掌握（mastery_level 置 3）、重做跳过已掌握、再次答错重新计入；
+    ("成员D", """1. 负责错题本驱动复习机制的实现说明与验证：答错自动收录（原子 UPSERT 累计错次、掌握度清零）、查看错题详情与解析、标记已掌握（mastery_level 置 3）、重做跳过已掌握、再次答错重新计入；
 2. 负责错题本原子性验证：随 DbUtil 照抄回 V2.0（全局公平锁恢复），集成测试也恢复其 8 线程 × 5 次并发 UPSERT 用例，断言无异常、同一 (user_id, question_id) 只有 1 行、错次精确累加到 40；
 3. 负责密码安全输入模块（本轮新增）：MaskedPassword（Windows 走 PowerShell [Console]::ReadKey 子进程，Unix 走 stty -echo -icanon + /dev/tty）、PasswordDialog（System.console() 不可用时弹 Swing 密码框）、ConsoleUtil.readPassword 按环境分流；并在 macOS 真实伪终端下实测注册全程显示星号、流程走通；
 4. 负责每日计划、学习统计与 CSV 导出的口径核对：今日目标 / 进度 / 最近 7 天 / 考试倒计时，统计面板与最近 20 条答题记录回看；明确 DailyPlanDao.countStreak() 属「DAO 层已实现并有 4 项测试覆盖、界面入口未开放」，不作为已交付打卡面板介绍。"""),
-    ("胡娉睿", """1. 负责测试体系在精简后的重建与稳定性验证：12 个测试类共 146 项用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 144 个，需要时用 test-ui 显式运行）全部通过（DbIntegrationTest 40、PasswordUtilTest 17、FillBlankGradingTest 21、FileExportUtilTest 12、JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、ChoiceGradingTest 7、MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordDialogTest 2），连续多次运行结果一致；
+    ("成员E", """1. 负责测试体系在精简后的重建与稳定性验证：12 个测试类共 146 项用例（其中 PasswordDialogTest 的 2 个 UI 用例打了 ui 标签、默认排除，默认执行 144 个，需要时用 test-ui 显式运行）全部通过（DbIntegrationTest 40、PasswordUtilTest 17、FillBlankGradingTest 21、FileExportUtilTest 12、JsonUtilTest 11、TimestampUtilTest 10、TrueFalseGradingTest 10、ChoiceGradingTest 7、MainNavigationTest 6、QuestionTest 6、GradingStrategyFactoryTest 4、PasswordDialogTest 2），连续多次运行结果一致；
 2. 负责测试增删：移除 LoginAttemptGuardTest 与艾宾浩斯七阶段推进断言；保留 V2.0 的 shutdown 释放 dbLock 回归；新增 MainNavigationTest（真子进程驱动 CLI，验证 0 干净退出/子菜单返回/空输入重提示/用户名展示/EOF 优雅退出）与 PasswordDialogTest（弹框聚焦与取消，标 ui 默认排除）；
 3. 负责端到端冒烟验证（临时库）：建库迁移到最新 schema → 注册（含院校/专业/考试年份）→ 登出 → 登录 → 导入 121 题 → 随机抽题 → 判分 → 错题 UPSERT → 标记已掌握 → 考试倒计时 → 今日目标 → 事务回滚 → 嵌套 SAVEPOINT → shutdown 幂等重连 → 删账号级联清零，全链路通过；
 4. 负责录制真实演示素材供文档引用：在伪终端中录制注册、刷题与错题本、每日计划、账号管理与导出四段会话 transcript，以及完整测试输出；
@@ -73,7 +73,7 @@ def main():
     g.heading(doc, "一、本次课工作概要（必填）", 2)
     t = doc.add_table(rows=2, cols=6)
     t.style = "Table Grid"
-    row0 = ["姓名：", "何冠宇", "学号：", g.SID["何冠宇"], "日期：", DATE]
+    row0 = ["姓名：", "成员A", "学号：", g.SID["成员A"], "日期：", DATE]
     row1 = ["组别：", "G01", "项目名称：", "考研复习系统", "版本：", "v1.2"]
     for j, v in enumerate(row0):
         t.rows[0].cells[j].text = ""

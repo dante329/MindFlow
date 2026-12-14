@@ -5,7 +5,7 @@ import sys
 import os
 
 # Use bundled python-docx
-sys.path.insert(0, '/Users/dante/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/lib/python3.12/site-packages')
+# 需要 python-docx：pip install python-docx（或改用自带该库的解释器）
 
 from docx import Document
 from docx.shared import Pt, Cm, Emu, RGBColor
@@ -14,9 +14,11 @@ from docx.oxml.ns import qn, nsdecls
 from docx.oxml import OxmlElement, parse_xml
 from copy import deepcopy
 
-TEMPLATE_PATH = '/Users/dante/Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files/wxid_qi4z1okexh7f19_f058/temp/drag/02 HiGo电子商务网站系统设计说明书(1).docx'
-OUTPUT_PATH = '/Users/dante/Code/Java/MindFlow/G01-MindFlow考研复习系统设计文档.docx'
-SRC_DIR = '/Users/dante/Code/Java/MindFlow/src'
+ROOT = os.path.dirname(os.path.abspath(__file__))
+# 模板 docx 不随仓库分发：放到项目根目录或通过环境变量 MINDFLOW_TEMPLATE 指定
+TEMPLATE_PATH = os.environ.get('MINDFLOW_TEMPLATE', os.path.join(ROOT, 'template.docx'))
+OUTPUT_PATH = os.path.join(ROOT, 'G01-MindFlow考研复习系统设计文档.docx')
+SRC_DIR = os.path.join(ROOT, 'src')
 
 # ============================================================
 # Helper functions
@@ -388,7 +390,7 @@ def main():
         ('文档编号', 'MF-DESIGN-001'),
         ('版本号', 'V1.2'),
         ('编写日期', '2026年12月'),
-        ('编写人员', '何冠宇、杨雨鸿、张艾嘉、李冰鑫、胡娉睿'),
+        ('编写人员', '成员A、成员B、成员C、成员D、成员E'),
     ]
     for label, value in info_items:
         p = doc.add_paragraph()

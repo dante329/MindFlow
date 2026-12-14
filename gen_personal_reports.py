@@ -17,34 +17,34 @@ OUT_DIR = os.path.join(ROOT, "documents")
 # 注：历史提交里出现过的已删除文件（复习提醒子系统、登录限流等）仍按当时的真实归属映射，
 # 仅用于整理 git 提交记录，不代表这些模块现存。
 FILE_OWNER = [
-    ("src/model/User", "杨雨鸿"),
-    ("src/model/Subject", "杨雨鸿"), ("src/model/KnowledgePoint", "杨雨鸿"),
-    ("src/model/AnswerRecord", "李冰鑫"), ("src/model/WrongQuestion", "李冰鑫"),
-    ("src/model/DailyPlan", "李冰鑫"), ("src/model/ReviewReminder", "李冰鑫"),
-    ("src/model/StudySession", "李冰鑫"),
-    ("src/service/UserService", "杨雨鸿"), ("src/dao/UserDao", "杨雨鸿"),
-    ("src/util/PasswordUtil", "杨雨鸿"), ("src/util/LoginAttemptGuard", "杨雨鸿"),
-    ("src/exception/AccountLockedException", "杨雨鸿"),
-    ("src/service/SubjectService", "杨雨鸿"), ("src/dao/SubjectDao", "杨雨鸿"),
-    ("src/service/QuizService", "张艾嘉"), ("src/service/QuestionService", "张艾嘉"),
-    ("src/dao/QuestionDao", "张艾嘉"), ("src/dao/AnswerRecordDao", "张艾嘉"),
-    ("src/dao/StudySessionDao", "张艾嘉"),
-    ("src/strategy/", "张艾嘉"), ("src/factory/", "张艾嘉"), ("src/model/", "张艾嘉"),
-    ("src/util/JsonUtil", "张艾嘉"), ("src/service/SampleDataService", "张艾嘉"),
-    ("src/service/WrongBookService", "李冰鑫"), ("src/dao/WrongQuestionDao", "李冰鑫"),
-    ("src/service/PlanService", "李冰鑫"), ("src/dao/DailyPlanDao", "李冰鑫"),
-    ("src/service/StatisticsService", "李冰鑫"), ("src/util/FileExportUtil", "李冰鑫"),
-    ("src/service/ReviewService", "李冰鑫"), ("src/dao/ReviewReminderDao", "李冰鑫"),
-    ("src/thread/", "李冰鑫"),
-    ("src/util/MaskedPassword", "李冰鑫"), ("src/util/PasswordDialog", "李冰鑫"),
-    ("test/", "胡娉睿"),
-    ("src/Main.java", "何冠宇"), ("src/util/DbUtil", "何冠宇"),
-    ("src/util/ConsoleUtil", "何冠宇"), ("src/util/LogUtil", "何冠宇"),
-    ("src/util/TimestampUtil", "何冠宇"), ("src/exception/", "何冠宇"),
-    ("src/dao/BaseDao", "何冠宇"), ("src/resources/", "何冠宇"),
-    ("build.sh", "何冠宇"), ("build.ps1", "何冠宇"), ("start.cmd", "何冠宇"),
-    (".gitattributes", "何冠宇"), (".gitignore", "何冠宇"), ("README", "何冠宇"),
-    ("generate_doc.py", "何冠宇"), ("gen_course_docs.py", "何冠宇"), ("lib/", "何冠宇"),
+    ("src/model/User", "成员B"),
+    ("src/model/Subject", "成员B"), ("src/model/KnowledgePoint", "成员B"),
+    ("src/model/AnswerRecord", "成员D"), ("src/model/WrongQuestion", "成员D"),
+    ("src/model/DailyPlan", "成员D"), ("src/model/ReviewReminder", "成员D"),
+    ("src/model/StudySession", "成员D"),
+    ("src/service/UserService", "成员B"), ("src/dao/UserDao", "成员B"),
+    ("src/util/PasswordUtil", "成员B"), ("src/util/LoginAttemptGuard", "成员B"),
+    ("src/exception/AccountLockedException", "成员B"),
+    ("src/service/SubjectService", "成员B"), ("src/dao/SubjectDao", "成员B"),
+    ("src/service/QuizService", "成员C"), ("src/service/QuestionService", "成员C"),
+    ("src/dao/QuestionDao", "成员C"), ("src/dao/AnswerRecordDao", "成员C"),
+    ("src/dao/StudySessionDao", "成员C"),
+    ("src/strategy/", "成员C"), ("src/factory/", "成员C"), ("src/model/", "成员C"),
+    ("src/util/JsonUtil", "成员C"), ("src/service/SampleDataService", "成员C"),
+    ("src/service/WrongBookService", "成员D"), ("src/dao/WrongQuestionDao", "成员D"),
+    ("src/service/PlanService", "成员D"), ("src/dao/DailyPlanDao", "成员D"),
+    ("src/service/StatisticsService", "成员D"), ("src/util/FileExportUtil", "成员D"),
+    ("src/service/ReviewService", "成员D"), ("src/dao/ReviewReminderDao", "成员D"),
+    ("src/thread/", "成员D"),
+    ("src/util/MaskedPassword", "成员D"), ("src/util/PasswordDialog", "成员D"),
+    ("test/", "成员E"),
+    ("src/Main.java", "成员A"), ("src/util/DbUtil", "成员A"),
+    ("src/util/ConsoleUtil", "成员A"), ("src/util/LogUtil", "成员A"),
+    ("src/util/TimestampUtil", "成员A"), ("src/exception/", "成员A"),
+    ("src/dao/BaseDao", "成员A"), ("src/resources/", "成员A"),
+    ("build.sh", "成员A"), ("build.ps1", "成员A"), ("start.cmd", "成员A"),
+    (".gitattributes", "成员A"), (".gitignore", "成员A"), ("README", "成员A"),
+    ("generate_doc.py", "成员A"), ("gen_course_docs.py", "成员A"), ("lib/", "成员A"),
 ]
 
 
@@ -99,7 +99,7 @@ def test_slice(rel, start, end=None):
     return '\n'.join(out)
 
 
-# ================= 何冠宇 / 胡娉睿 的专属章节 =================
+# ================= 成员A / 成员E 的专属章节 =================
 
 HE_SECTIONS = [
     ("3.1 数据访问基础设施 DbUtil",
@@ -197,20 +197,20 @@ TEST_CLASS_TABLE = [
 # 各人实验结果素材：(标题, 目录, 文件, 标记, 行数上限)
 # 素材均为当前版本程序在真实伪终端录制的会话（/tmp/mfdemo）。
 RESULTS = {
-    "何冠宇": [("4.1 自动化测试执行结果", "/tmp/mfdemo", "test_output.txt", None, None)],
-    "杨雨鸿": [("4.1 注册功能运行结果", "/tmp/mfdemo", "run1_register.txt", None, 60),
+    "成员A": [("4.1 自动化测试执行结果", "/tmp/mfdemo", "test_output.txt", None, None)],
+    "成员B": [("4.1 注册功能运行结果", "/tmp/mfdemo", "run1_register.txt", None, 60),
              ("4.2 登录与账号管理运行结果", "/tmp/mfdemo", "run4_manage.txt", "用户名：demouser", 45)],
-    "张艾嘉": [("4.1 答题练习运行结果", "/tmp/mfdemo", "run2_quiz.txt", None, 90),
+    "成员C": [("4.1 答题练习运行结果", "/tmp/mfdemo", "run2_quiz.txt", None, 90),
              ("4.2 题库搜索运行结果", "/tmp/mfdemo", "run4_manage.txt", "找到", 20)],
-    "李冰鑫": [("4.1 错题本运行结果", "/tmp/mfdemo", "run2_quiz.txt", "错题", 60),
+    "成员D": [("4.1 错题本运行结果", "/tmp/mfdemo", "run2_quiz.txt", "错题", 60),
              ("4.2 每日计划运行结果", "/tmp/mfdemo", "run3_plan.txt", None, 60),
              ("4.3 学习统计与CSV导出运行结果", "/tmp/mfdemo", "run4_manage.txt", "报告已导出", 12)],
-    "胡娉睿": [("4.1 自动化测试执行结果", "/tmp/mfdemo", "test_output.txt", None, None),
+    "成员E": [("4.1 自动化测试执行结果", "/tmp/mfdemo", "test_output.txt", None, None),
              ("4.2 端到端冒烟运行结果（注册链路）", "/tmp/mfdemo", "run1_register.txt", None, 40)],
 }
 
 REFLECTIONS = {
-    "何冠宇": [
+    "成员A": [
         "作为项目经理，这次最大的收获是把\"精简\"的边界划清楚：真正该下线的是没有用户的定时提醒子系统和登录失败锁定，"
         "而 DbUtil 的并发设施要保留——进程内共享单连接 + 全局可重入公平锁串行化数据库访问，贴合 SQLite 单写者语义；"
         "ThreadLocal 事务状态让同一事务的多步写库共用一个连接，SAVEPOINT 嵌套局部回滚语义完整。"
@@ -223,7 +223,7 @@ REFLECTIONS = {
         "自动升级到 v3，数据一条不丢。分层和单例让五个人并行开发互不踩踏，增量提交让每个缺陷修复都有据可查。",
         "不足是控制台交互的容错还可以更细，后续想给菜单加输入历史与快捷键。",
     ],
-    "杨雨鸿": [
+    "成员B": [
         "密码存储这一课让我印象最深：原来我们用的 SHA-256 加盐虽然不落明文，但单轮哈希在 GPU 面前不堪一击。"
         "换成 PBKDF2 二十一万次迭代后，暴力破解的成本被抬高了五个数量级，而用户登录只多花几十毫秒。",
         "防枚举的细节也很有意思：\"用户不存在\"和\"密码错误\"两句提示看似友好，实则把账号库拱手送给攻击者。"
@@ -233,7 +233,7 @@ REFLECTIONS = {
         "注册流程也学会了把校验前置——输完密码立即校验长度（6–128 只校验长度），不合格马上提示，"
         "不必等填完考研信息才报错；考试年份只是可选资料字段，考试日期由用户在每日计划里手输，职责清晰。",
     ],
-    "张艾嘉": [
+    "成员C": [
         "策略模式和工厂模式在这次安全加固里经受了检验：填空题判分要支持逗号、冒号、转义引号和等价答案，"
         "改动全部关在 FillBlankGrading 一个类里，其余题型和 DAO 层一行没动——开闭原则不是口号，是改代码时的手感。",
         "手写 JsonUtil 替掉按逗号硬拆的做法后，我才意识到\"看起来能跑\"和\"正确\"之间隔着多少边界用例："
@@ -241,7 +241,7 @@ REFLECTIONS = {
         "把答题记录和错题本写入放进同一个事务后，\"答完一题但错题本没记上\"这类中间态彻底消失了。"
         "错题重做用 findByIds 单条 IN 查询批量取题，100 条错题不再发 100 次 SQL——性能问题往往藏在\"每条都查一次\"的习惯里。",
     ],
-    "李冰鑫": [
+    "成员D": [
         "错题本的 TOCTOU 竞态是这次最隐蔽的 bug：先查后写在单次调用下永远正确，并发写入一多就撞 UNIQUE 约束。"
         "换成 SQLite 原生 UPSERT 一条语句解决，8 线程 × 5 次并发写入测试断言仍只有 1 行、错次精确累加到 40，"
         "让我记住\"原子性要交给数据库，不要靠应用层自觉\"。",
@@ -252,7 +252,7 @@ REFLECTIONS = {
         "countStreak 在 DAO 层实现并有 4 项测试覆盖，界面入口暂未开放——把口径写清楚比把面板堆满更重要。"
         "三环境密码掩码输入也让我体会到\"任何情况下都不明文回显\"要落到每个运行环境去验证。",
     ],
-    "胡娉睿": [
+    "成员E": [
         "用例扩充到 146 个（默认执行 144）的过程让我理解测试的价值不在数量而在\"敢不敢改代码\"：有了临时库集成测试，"
         "开发同学改 DAO 时几秒就知道有没有改坏事务和原子写入行为。本轮精简（src 从 7707 行减到 6534 行）"
         "敢动手，正是因为这 146 个用例在后面兜底。",
@@ -330,7 +330,7 @@ def gen_personal(name, sections, commits):
         gcd.heading(doc, title, 2)
         gcd.heading(doc, f"{num}.1 业务逻辑和代码逻辑", 3)
         gcd.body(doc, logic)
-        if name == "胡娉睿" and title.startswith("3.1"):
+        if name == "成员E" and title.startswith("3.1"):
             gcd.table(doc, ["测试类", "用例数", "覆盖内容"], TEST_CLASS_TABLE, widths=[4.5, 1.8, 9.7])
         if snip:
             gcd.heading(doc, f"{num}.2 主要代码及说明", 3)
@@ -358,9 +358,9 @@ if __name__ == '__main__':
     for item in gcd.LAB:
         lab_by_owner.setdefault(item[1], []).append(item)
     for name in gcd.MEMBERS:
-        if name == "何冠宇":
+        if name == "成员A":
             sections = HE_SECTIONS
-        elif name == "胡娉睿":
+        elif name == "成员E":
             sections = HU_SECTIONS
         else:
             sections = [(t, align_lab_logic(logic), snip) for t, o, logic, snip in lab_by_owner[name]]

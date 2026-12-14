@@ -312,7 +312,7 @@ SQLite 本地存储，**9 张表**：`users` / `subjects` / `knowledge_points` /
 > **精简前的完整版本（含全部原始文档）已另行归档保留，未删除任何文档。**
 >
 > - 代码：git 标签 `v1.1-complete`（commit `346a7ba`，src 7707 行 / 53 文件，136 测试全绿），已推送远端，可随时 checkout 复现。
-> - 代码 + 全部文档的物理归档：`/Users/dante/Code/Java/MindFlow-backup-完整版-20261210/`（40MB，36 份 docx/pptx，含 `documents/`、`提交版/`、原始 `mindflow.db`）。已验证该备份可独立编译、136 测试全绿。
+> - 代码 + 全部文档的物理归档：维护者本地另行保存（40MB，36 份 docx/pptx，含 `documents/`、`提交版/`、原始数据库）。已验证该备份可独立编译、136 测试全绿。
 
 ---
 

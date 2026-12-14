@@ -22,39 +22,39 @@ SRC = os.path.join(ROOT, "src")
 TEST = os.path.join(ROOT, "test")
 RUN_DIR = "/tmp/mfdemo"
 
-CLASS_NAME = "计算机科学与技术2411"
-MEMBERS = ["何冠宇", "杨雨鸿", "张艾嘉", "李冰鑫", "胡娉睿"]
+CLASS_NAME = "计算机科学与技术24XX"
+MEMBERS = ["成员A", "成员B", "成员C", "成员D", "成员E"]
 SID = {
-    "何冠宇": "20262160A1107",
-    "杨雨鸿": "20262160A1151",
-    "张艾嘉": "20262160A1118",
-    "李冰鑫": "20262160A1108",
-    "胡娉睿": "20262160A1132",
+    "成员A": "2026XXXX0001",
+    "成员B": "2026XXXX0002",
+    "成员C": "2026XXXX0003",
+    "成员D": "2026XXXX0004",
+    "成员E": "2026XXXX0005",
 }
 ROLE = {
-    "何冠宇": "项目经理",
-    "杨雨鸿": "后端开发",
-    "张艾嘉": "后端开发",
-    "李冰鑫": "后端开发",
-    "胡娉睿": "系统测试",
+    "成员A": "项目经理",
+    "成员B": "后端开发",
+    "成员C": "后端开发",
+    "成员D": "后端开发",
+    "成员E": "系统测试",
 }
 MEMBERS_LINE = "、".join(f"{m}({SID[m]})" for m in MEMBERS)
 SID_LINE = "、".join(SID[m] for m in MEMBERS)
-PM = "何冠宇"
-TESTER = "胡娉睿"
-TEACHER = "陈迪凯"
+PM = "成员A"
+TESTER = "成员E"
+TEACHER = "指导教师"
 VERSION = "v1.2"
 DATE = "2026-12-10"
 
 # 模块 → 负责人
 OWNER = {
-    "用户注册": "杨雨鸿", "用户登录": "杨雨鸿", "退出登录与退出程序": "杨雨鸿",
-    "账号管理与修改密码": "杨雨鸿", "科目管理": "杨雨鸿",
-    "题库管理": "张艾嘉", "答题练习-随机": "张艾嘉", "答题练习-只做未做题": "张艾嘉",
-    "答题练习-按题型": "张艾嘉", "判分策略": "张艾嘉",
-    "错题本": "李冰鑫", "错题本驱动复习": "李冰鑫", "每日计划": "李冰鑫",
-    "学习统计": "李冰鑫", "CSV导出": "李冰鑫", "密码安全输入": "李冰鑫",
-    "单元测试(JUnit5)": "胡娉睿", "总体架构与菜单": "何冠宇",
+    "用户注册": "成员B", "用户登录": "成员B", "退出登录与退出程序": "成员B",
+    "账号管理与修改密码": "成员B", "科目管理": "成员B",
+    "题库管理": "成员C", "答题练习-随机": "成员C", "答题练习-只做未做题": "成员C",
+    "答题练习-按题型": "成员C", "判分策略": "成员C",
+    "错题本": "成员D", "错题本驱动复习": "成员D", "每日计划": "成员D",
+    "学习统计": "成员D", "CSV导出": "成员D", "密码安全输入": "成员D",
+    "单元测试(JUnit5)": "成员E", "总体架构与菜单": "成员A",
 }
 
 BLACK = RGBColor(0, 0, 0)
@@ -574,9 +574,9 @@ def gen_testreport():
     heading(doc, "2.3. 测试人员", 2)
     table(doc, ["职务", "姓名", "学号", "E-mail", "电话"], [
         ["项目经理", PM, SID[PM], "", ""],
-        ["后端开发", "杨雨鸿", SID["杨雨鸿"], "", ""],
-        ["后端开发", "张艾嘉", SID["张艾嘉"], "", ""],
-        ["后端开发", "李冰鑫", SID["李冰鑫"], "", ""],
+        ["后端开发", "成员B", SID["成员B"], "", ""],
+        ["后端开发", "成员C", SID["成员C"], "", ""],
+        ["后端开发", "成员D", SID["成员D"], "", ""],
         ["系统测试", TESTER, SID[TESTER], "", ""],
     ], widths=[3.0, 3.0, 3.5, 3.5, 3.0])
     heading(doc, "2.4. 测试问题总结", 2)
@@ -644,21 +644,21 @@ def gen_testreport():
 # ============================================================
 
 LAB = [
-    ("3.1 用户注册功能", "杨雨鸿",
+    ("3.1 用户注册功能", "成员B",
      "注册时依次校验用户名格式（2-32位字母/数字/下划线/中划线/中文）、密码长度（6–128个字符，只校验长度，输完密码立即校验并提示）、"
      "两次密码一致、用户名唯一；通过后使用 PasswordUtil 对密码做 PBKDF2WithHmacSHA256 派生（210000次迭代+16字节SecureRandom随机盐），"
      "以自描述格式“pbkdf2-sha256$迭代数$盐$哈希”落库；用户插入与 initPresetSubjects 初始化政治、英语、数学、专业课四个预设科目"
      "在同一事务中完成，任一步失败整体回滚；注册参数直接携带可选的考研目标信息（目标院校/专业/四位考试年份 exam_year）一并持久化，"
      "注册成功后立即建立登录会话并自动导入121道示例题。考试日期由用户随后在「每日计划→设置考试日期」手动填写，主菜单据此显示倒计时。",
      src_slice("service/UserService.java", "public User register", "public User login")),
-    ("3.2 用户登录功能", "杨雨鸿",
+    ("3.2 用户登录功能", "成员B",
      "按用户名查询记录，用 MessageDigest.isEqual 常量时间比对PBKDF2哈希；用户不存在与密码错误统一提示"
      "“用户名或密码不正确，请重试。”，不区分失败原因，防止账号枚举；"
      "校验成功后若 needsRehash 判定为旧SHA-256格式或低迭代参数则立即重哈希回写（透明升级）；"
      "通过后把用户对象放入 UserService 的 currentUser 字段建立会话，未登录访问任何业务方法都会由 getCurrentUser "
      "抛出“请先登录”，从而实现访问控制。登录失败锁定属于联网服务防护范畴，本地单机课程作业不在演示范围。",
      src_slice("service/UserService.java", "public User login", "public void logout")),
-    ("3.3 答题练习功能", "张艾嘉",
+    ("3.3 答题练习功能", "成员C",
      "QuizService 提供 startPractice（随机）/ startUnansweredPractice（只做未做题）/ startPracticeByType（按题型）三种抽题模式，"
      "以及 redoWrongQuestions（错题重做）：随机模式由 DAO 层 ORDER BY RANDOM() 抽题；只做未做题用 NOT EXISTS 子查询按 user_id "
      "过滤本人已作答题目；按题型模式先选题型再过滤；错题重做限量读取未掌握错题后以 findByIds 单条IN查询批量取题（消除N+1）。"
@@ -666,44 +666,44 @@ LAB = [
      "每题的答题记录与错题本写入（答错 addOrUpdate、答对 markResolved）在同一事务内原子提交；每轮练习向 study_sessions 写入会话与时长，"
      "计划进度以SQL原子自增更新；每轮结束输出做对/做错统计。",
      src_slice("service/QuizService.java", "public void startPractice", "private void runQuiz")),
-    ("3.4 判分策略与题目工厂", "张艾嘉",
+    ("3.4 判分策略与题目工厂", "成员C",
      "GradingStrategy 接口定义 grade / getCorrectAnswerDisplay / getTypeCode 三个方法；选择题忽略大小写与首尾空格比对；"
      "判断题支持 T/F 与中文“对/错/正确/错误”四种输入；填空题支持 JSON 多空答案按分号逐空比对（半角“;”与全角“；”均可），同一空支持“/”或全角“／”分隔的等价答案，“(should) start”同时接受 start 与 should start（全角括号亦支持），多余空白含全角空格会被归一化，"
      "答案解析走手写 JsonUtil，答案含逗号/冒号/转义引号也不会误拆。GradingStrategyFactory "
      "静态注册三种策略并按 typeCode 分发。QuestionFactory 依据 question_type 字段从 ResultSet 构建对应子类对象（工厂模式），"
      "屏蔽了单表继承的多态细节。",
      read_src("strategy/ChoiceGrading.java") + "\n" + src_slice("strategy/GradingStrategyFactory.java", "public class GradingStrategyFactory", None)),
-    ("3.5 题库管理功能", "张艾嘉",
+    ("3.5 题库管理功能", "成员C",
      "题库管理提供列表查看、添加题目、关键词搜索三个子功能。添加题目时按题型进入不同录入分支（选择题录四选项、判断题录"
      "T/F、填空题录 JSON 多空答案），录入后经由 QuestionFactory 创建对象并落库；搜索对 content 做 LIKE 模糊匹配并回显命中数量，"
      "关键词中的 % _ \\ 通配符经 escapeLike 转义并配合 ESCAPE '\\' 子句，按字面匹配防止通配符注入。",
      src_slice("service/QuestionService.java", "public void addQuestionInteractive", "public void listQuestions")),
-    ("3.6 错题本功能", "李冰鑫",
+    ("3.6 错题本功能", "成员D",
      "答题错误时由 QuizService 在事务内调用 WrongQuestionDao.addOrUpdate，以SQLite原生 ON CONFLICT DO UPDATE 原子UPSERT "
      "单语句完成“新增或错次+1且掌握度清零”，消除先查后写的TOCTOU竞态（8线程×5次并发UPSERT集成测试验证无异常、仍只有1行、错次精确等于40，全局可重入公平锁串行化写入）；"
      "答对或手动标记时 markResolved 置掌握度3级并记录 resolved_at。WrongBookService.listWrongQuestions 列出全部错题"
      "（findByIds批量取题消除N+1），输入序号可回看答案解析并标记已掌握；findUnresolved 只取掌握度<3的题供重做，"
      "summary 单条聚合SQL统计总数/未掌握数。",
      src_slice("service/WrongBookService.java", "public void listWrongQuestions", None)),
-    ("3.7 每日计划功能", "李冰鑫",
+    ("3.7 每日计划功能", "成员D",
      "setTodayTarget 设置今日目标题数（新建或更新当日计划，同事务回填今日已答题数）；完成进度由答题流程以SQL原子自增 "
      "actual_count 实时累加，达标自动置 is_completed=1；showTodayPlan 显示今日完成/目标，showRecentPlans 输出近7天完成情况；"
      "考试日期在本菜单手动设置（输入0清除），主菜单据此显示倒计时。连续打卡 countStreak 在 DAO 层实现"
      "（取回已完成日期后从今日/昨日逐日回溯、断档即停）并有4项测试覆盖，界面入口未开放。",
      src_slice("service/PlanService.java", "public void setTodayTarget", None)),
-    ("3.8 学习统计与导出功能", "李冰鑫",
+    ("3.8 学习统计与导出功能", "成员D",
      "showDashboard 汇总今日（todayStats单条聚合SQL）、累计做题/答对/正确率与待重做错题数（summary单条聚合）；"
      "showRecentAnswers 列出最近20条答题记录，输入序号可回看当时答案与题目解析（findByIds批量取题）；"
      "exportReport 以 statsBySubjects 与 countBySubjects 两条GROUP BY批量聚合（替代逐科目N+1查询）生成各科目统计，"
      "写入 exports/学习统计_时间戳.csv，文件带 UTF-8 BOM；以=+-@等开头的单元格加单引号中和防CSV公式注入，"
      "文件名前缀白名单净化防路径穿越。",
      src_slice("service/StatisticsService.java", "public void showDashboard", "public void exportReport")),
-    ("3.9 科目管理功能", "杨雨鸿",
+    ("3.9 科目管理功能", "成员B",
      "注册时初始化四个预设科目（is_preset=1，禁止删除但可改描述与满分）；支持添加自定义科目（同名查重、满分范围校验）；"
      "所有按ID的访问都校验 user_id 归属，越权访问统一按“科目不存在”处理，不泄露ID是否存在；科目列表题量用一次GROUP BY批量统计。"
      "知识点表 parent_id 自关联与 Service 层知识点方法保留，但菜单未开放完整入口，不作为已交付功能介绍。",
      src_slice("service/SubjectService.java", "public Subject getSubject", "public Subject selectSubject")),
-    ("3.10 密码安全输入功能", "李冰鑫",
+    ("3.10 密码安全输入功能", "成员D",
      "三环境自适应密码掩码输入，任何情况下都不明文回显密码：ConsoleUtil 缓存 System.console() 并判空分流——"
      "系统终端（Mac Terminal/iTerm、Linux tty、Windows PowerShell）走 MaskedPassword 逐字显示*并支持退格，"
      "Windows 用 PowerShell [Console]::ReadKey 读键、密码经输出管道交回Java，Unix 用 stty -echo -icanon + /dev/tty 直读；"
@@ -791,7 +791,7 @@ def gen_labreport():
               "ThreadLocal 事务状态 + SAVEPOINT 嵌套事务 + PRAGMA user_version 增量迁移，当前 schema v3、9 张表），界面层为控制台交互，"
               "并使用 JUnit 5 编写了 12 个测试类共 146 个自动化测试用例（默认执行144，2个UI用例按需执行；含基于临时SQLite库的DAO集成测试）。")
     body(doc, "小组分工：" + "；".join(f"{m}（{SID[m]}，{ROLE[m]}）" for m in MEMBERS) +
-              "。其中何冠宇负责总体架构、菜单导航与文档统筹；胡娉睿负责用例编制与测试执行。")
+              "。其中成员A负责总体架构、菜单导航与文档统筹；成员E负责用例编制与测试执行。")
 
     heading(doc, "三、实验过程", 1)
     for title, owner, logic, snip in LAB:
