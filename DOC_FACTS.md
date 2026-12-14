@@ -377,3 +377,28 @@ src **6534 行 / 49 文件**（以实际 wc -l 为准），test 12 个类。
 需要重新生成文档时：从归档目录拷回、装好 `python-docx` / `python-pptx` / `Pillow`、
 把占位符（成员A~E、2026XXXX000N、指导教师）改回真实信息即可；`generate_doc.py` 的模板路径
 已改为 `MINDFLOW_TEMPLATE` 环境变量。
+
+## 19. 启动说明并入 README，根目录 txt 移除（2026-12-14）
+
+《启动系统先看他.txt》（125 行）与 README 重叠约 60%，已把**独有且有价值**的部分并入 README，
+txt 本身移出仓库（归档在 `~/Code/Java/MindFlow-doctools-archive-20261214/`）。
+
+重叠加删掉的部分（README 已有）：快速开始命令、密码三种环境对照表、判分规则速查、换机拷库要点。
+
+并入 README 的部分（原 txt 独有）：
+
+1. **IDEA 配置全流程扩充为 8 步**——`.idea/` 与 `*.iml` 被 .gitignore 排除，clone 下来是裸项目，
+   必须手配 SDK/模块依赖/源码根/运行配置，README 原来只有 5 行显然不够：
+   打开层级 → Project SDK 21 → Module SDK → Sources/Test Root → lib 四 jar → 运行配置
+   （Working directory 必须是项目根）→ UTF-8 VM options → 启动成功判据。
+2. **菜单返回与退出对照表**——顺手修掉 README 第 21 行的事实错误：
+   原文写「所有菜单统一支持 `[0]` 返回上一级」，与代码不符（认证/主菜单 `0` 是退出程序，
+   见 `Main.java` 的 `selectFromMenu("退出", ...)`）。现改为两类语义对照表。
+3. **排障 5 条**并入「常见问题」：invalid source release / 依赖缺失 / 找不到 schema.sql /
+   换机看不到账号 / 改完代码跑旧效果。
+4. **换机 WAL 侧车文件说明**——正常退出会 checkpoint 并合并，强杀后拷目录会丢记录。
+
+同步修正：技术栈里 python-docx/pptx 标注为「生成器已移出仓库」；README 项目结构树去掉该 txt；
+文档索引去掉「Windows 启动指引」一行。
+
+**对运行零影响**：已验证 144 用例全绿；README 成为唯一入口文档。

@@ -18,7 +18,16 @@
 | 每日计划 | 设定每日目标题数与考试日期（主菜单倒计时），跟踪完成进度，查看最近 7 天 |
 | 学习统计 | 各科正确率、最近 20 条答题记录回看、CSV 导出（防公式注入） |
 
-所有菜单统一支持 **`[0]` 返回上一级**。首次使用自动导入 **121 道示例题**（政治/英语/数学/专业课；课程演示用，非官方真题库）。
+**菜单返回与退出**（两类语义不同，别混淆）：
+
+| 位置 | 输入 `0` | 说明 |
+|---|---|---|
+| 认证菜单（注册/登录）、主菜单 | **退出程序** | 走 `finally` 调 `DbUtil.shutdown()`，WAL checkpoint 后干净结束，无需 Ctrl+C |
+| 所有子菜单（选科目、刷题方式、题库、错题本、账号管理等） | **返回上一级** | 进程继续运行 |
+
+有默认值的输入项（刷题方式、题数）直接回车取默认值；没有默认值的菜单直接回车会提示「请输入数字。」并继续等待，不会崩溃退出。
+
+首次使用自动导入 **121 道示例题**（政治/英语/数学/专业课；课程演示用，非官方真题库）。
 
 ### 判分规则速查
 
@@ -94,15 +103,28 @@ JDK 未配到 `JAVA_HOME` / `PATH` 时可显式指定：
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 run -JdkHome "C:\path\to\jdk-21"
 ```
 
-> Windows 端逐步指引见 [`启动系统先看他.txt`](启动系统先看他.txt)。
+> Windows 端逐步指引（含换机、IDEA 配置、排障）见下方 [IntelliJ IDEA](#intellij-idea) 一节。
 
 ### IntelliJ IDEA
 
-直接运行 `src/Main.java`。建议在 Run Configuration 的 VM options 加：
+> `.idea/` 与 `*.iml` 不进仓库，所以 **clone 下来是"裸项目"**，首次打开必须按下面配一遍 SDK 与依赖。
 
-```
--Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8
-```
+1. **打开**：Welcome 页 → Open（或 File → Open），选**整个 MindFlow 文件夹**（能同时看到 `src` 和 `lib` 的那一层），不要只打开 `Main.java` 或 `src`。这是普通 Java 项目，不需要建 Maven / Spring Boot 工程。
+2. **项目 SDK**：File → Project Structure（`Ctrl+Alt+Shift+S`，macOS `Cmd+;`）→ Project →
+   Project SDK 选 **JDK 21**（没有就 Add SDK → JDK 选安装目录，或 Download JDK 下载 21；必须选 JDK 根目录，里面要有 `bin/java` 与 `bin/javac`，只有 JRE 不够）；
+   Language level 选 21，别开 Preview。
+3. **模块 SDK**：同窗口 → Modules → MindFlow → Dependencies → Module SDK 设为 Project SDK（21）。
+4. **源码根**：右键 `src` → Mark Directory as → Sources Root；右键 `test` → Mark Directory as → Test Sources Root。
+5. **依赖**：Modules → Dependencies，确认已有一个能解析到 `lib/` 四个 jar 的库（`sqlite-jdbc-3.46.1.0`、`slf4j-api-2.0.16`、`slf4j-nop-2.0.16`、`junit-platform-console-standalone-1.10.3`）。
+   缺失就点 `+` → JARs or Directories → 选中这四个 jar，Scope 选 Compile，Apply。
+6. **运行配置**：打开 `src/Main.java`，点 `main` 左侧绿三角运行一次生成配置，然后 Run → Edit Configurations 检查：
+   Main class `Main`（无包名）、Use classpath of module `MindFlow`、JRE 为 JDK 21、**Working directory 为项目根目录**（能同时看到 `src`、`lib`、`mindflow.db`；这里不对会报找不到 `src/resources/schema.sql`）。
+7. **编码与 VM options**（Program arguments 留空）：
+   ```
+   -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8
+   ```
+   没有该输入框时用 Modify options → Add VM options 打开。中文乱码时再把 Settings → Editor → File Encodings 的 Global/Project Encoding 都设为 UTF-8。
+8. 看到「MindFlow 考研复习」+ 注册/登录菜单即启动成功。首次运行若卡在等待输入，先点红色 Stop 再配好重跑。
 
 数据库路径可用系统属性覆盖（测试与多环境隔离）：
 
@@ -159,7 +181,6 @@ MindFlow/
 ├── build.ps1               # Windows 构建脚本
 ├── start.cmd               # Windows 一键启动
 ├── .gitattributes          # 行尾统一规则
-├── 启动系统先看他.txt       # 启动 / 换机 / IDEA 配置指引
 └── DOC_FACTS.md            # 文档口径事实清单（内部备忘）
 ```
 
@@ -265,7 +286,8 @@ SQLite 本地存储，**9 张表**：`users` / `subjects` / `knowledge_points` /
 ## 数据与换机
 
 - 数据库文件 `mindflow.db` 在项目根目录，**已被 `.gitignore` 排除**，不进仓库。
-- 换电脑：先正常退出程序，再复制整个项目目录（含 `mindflow.db`）即可保留账号与学习记录。
+- 换电脑：**先正常退出程序**，再复制整个项目目录（含 `mindflow.db`）即可保留账号与学习记录。
+  本项目用 WAL 日志模式，运行中会出现 `mindflow.db-wal` / `-shm` 侧车文件；主菜单 `[0]` 正常退出会触发 checkpoint 并把它们合并回 `mindflow.db`。**不要强杀进程后直接拷**，否则会丢最近的答题记录。
 - **打包发给别人时不要带 `mindflow.db`**，让对方首次运行自行建库，避免混入你的账号和学习记录。
 - 想重置全部数据：退出程序后删除 `mindflow.db`，下次启动自动建库并导入示例题。
 
@@ -332,7 +354,6 @@ SQLite 本地存储，**9 张表**：`users` / `subjects` / `knowledge_points` /
 | 答辩 PPT | `documents/G01-MindFlow考研复习系统答辩PPT.pptx` |
 | 个人实验报告（5 份） | `documents/2026*.docx` |
 | 答辩讲稿与问答准备 | [`答辩材料/MindFlow_期末答辩材料.md`](答辩材料/MindFlow_期末答辩材料.md) |
-| Windows 启动指引 | [`启动系统先看他.txt`](启动系统先看他.txt) |
 
 ---
 
@@ -350,6 +371,21 @@ A：脚本末尾有 `pause`，正常会停住显示错误。若仍闪退，改�
 **Q：Mac 上能不能跑 Windows 那套脚本？**
 A：不需要。Mac/Linux 用 `build.sh`，Windows 用 `build.ps1`/`start.cmd`，两者产物与行为一致，数据库文件互通。
 
+**Q：报 `invalid source release: 21` / `UnsupportedClassVersionError` / 找不到 `jbr-17`**
+A：IDEA 里三处 JDK 要同时统一为 21：Project SDK、Module SDK、Run Configuration 的 JRE。另可在 Compiler → Java Compiler 把 Target bytecode version 设为 21。
+
+**Q：报 `org.sqlite.JDBC` / `org.slf4j` / `org.junit.jupiter` 不存在**
+A：`lib/` 四个 jar 不全，或 IDEA 模块依赖没挂上。按上方「IntelliJ IDEA」第 5 步重新添加。
+
+**Q：报找不到 `src/resources/schema.sql`**
+A：Run Configuration 的 Working directory 不是项目根目录。改成项目根目录（或 `$PROJECT_DIR$`）。
+
+**Q：换了电脑看不到原来的账号**
+A：确认 `mindflow.db` 已随目录一起拷到运行配置指向的项目根目录；旧库首次打开会自动升级 schema（当前 v3），账号与记录不丢。
+
+**Q：改完代码跑起来还是旧效果**
+A：先停掉旧进程（IDEA 红色 Stop 或 `Ctrl+F2`），再 Build → Rebuild Project，然后重跑。
+
 ---
 
 ## 技术栈
@@ -357,4 +393,4 @@ A：不需要。Mac/Linux 用 `build.sh`，Windows 用 `build.ps1`/`start.cmd`�
 - Java SE 21（标准库）
 - SQLite（sqlite-jdbc 3.46.1，原生 JDBC）
 - JUnit 5（junit-platform-console-standalone 1.10.3）
-- python-docx / python-pptx（仅用于生成课程文档，不参与程序运行）
+- python-docx / python-pptx（课程文档生成器用，已移出仓库单独归档，不参与程序运行）
