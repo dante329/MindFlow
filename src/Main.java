@@ -1,4 +1,3 @@
-import dao.AnswerRecordDao;
 import exception.BusinessException;
 import exception.DataAccessException;
 import exception.EndOfInputException;
@@ -92,7 +91,7 @@ public class Main {
 
     private static boolean showMainMenu() {
         User user = USERS.getCurrentUser();
-        int done = AnswerRecordDao.getInstance().countToday(user.getUserId());
+        int done = StatisticsService.getInstance().getTodayCount(user.getUserId());
         ConsoleUtil.printHeader("主菜单");
         System.out.printf("%s，今天已做 %d 题。%n", user.getUsername(), done);
         if (user.getExamDate() != null && !user.getExamDate().isBlank()) {

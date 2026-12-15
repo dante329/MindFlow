@@ -37,6 +37,17 @@ public class StatisticsService {
     }
 
     /**
+     * 今日已答题数。
+     *
+     * <p>主菜单只想知道"今天做了几题"，不需要认识 DAO。
+     * 把这次查询收进 Service 层，视图层就与数据访问层彻底解耦
+     * （Main 不再 import 任何 dao 包下的类）。
+     */
+    public int getTodayCount(int userId) {
+        return answerRecordDao.countToday(userId);
+    }
+
+    /**
      * 显示综合统计面板
      */
     public void showDashboard() {
